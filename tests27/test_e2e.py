@@ -308,21 +308,45 @@ with sync_playwright() as p:
     pg.click("#tab-karte"); pg.wait_for_selector("#karte-tage .chip")
     pg.click(f'#karte-tage [data-tag="{TAG}"]'); pg.wait_for_selector(".leaflet-container .ort", timeout=20000)
     mit_ort = [i for i, v in enumerate(alt["venues"]) if v["lat"]]
-    check("Jeder Spielort mit Koordinaten hat einen Punkt", pg.locator(".ort").count() == len(mit_ort),
-          f'{pg.locator(".ort").count()} von {len(mit_ort)}')
+    # Was gezeichnet ist: einzelne Punkte (data-ort) und Bündel naher Spielorte (data-orte).
+    GEZEICHNET = """() => [...document.querySelectorAll('.leaflet-container .ort')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { orte: (e.dataset.orte || e.dataset.ort).split(',').map(Number), buendel: e.classList.contains('buendel'),
+               zustand: [...e.classList].find((c) => /^ort-/.test(c)).slice(4), text: e.firstChild ? e.firstChild.textContent.trim() : '',
+               zahl: e.querySelector('small') ? +e.querySelector('small').textContent : 1,
+               x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })"""
+    bild = pg.evaluate(GEZEICHNET)
+    check("Jeder Spielort mit Koordinaten steht genau einmal auf der Karte, einzeln oder im Bündel",
+          sorted(i for e in bild for i in e["orte"]) == sorted(mit_ort), f'{sum(len(e["orte"]) for e in bild)} von {len(mit_ort)}')
+    check("Dichte Spielorte sind gebündelt, und das Bündel nennt ihre Zahl",
+          any(e["buendel"] for e in bild) and all(e["zahl"] == len(e["orte"]) for e in bild),
+          f'{sum(1 for e in bild if e["buendel"])} Bündel, {sum(1 for e in bild if not e["buendel"])} einzelne')
+    nah = sum(1 for i, x in enumerate(bild) for y in bild[i + 1:]
+              if ((x["x"] - y["x"]) ** 2 + (x["y"] - y["y"]) ** 2) ** .5 < 16)
+    check("Kein Punkt liegt mehr auf einem anderen", nah == 0, f"{nah} Paare näher als 16 px")
     pg.evaluate("""(m) => { const r = document.querySelector('#karte-regler'); r.value = m;
       r.dispatchEvent(new Event('input', { bubbles: true })); }""", minute)
     pg.wait_for_timeout(300)
     check("Der Regler stellt die Uhrzeit", pg.inner_text("#karte-uhr") == f"{minute // 60 % 24:02d}:{minute % 60:02d}")
-    ist = {i: pg.get_attribute(f'.ort[data-ort="{i}"]', "class").split("ort-")[-1] for i in mit_ort}
-    falsch = {alt["venues"][i]["n"]: (ist[i], zustand(i)) for i in mit_ort if ist[i] != zustand(i)}
-    check("Jeder Punkt trägt den Zustand, den die Rechnung von Hand ergibt", not falsch, str(list(falsch.items())[:3]))
+    def soll(orte):                                # ein Bündel trägt den besten Zustand seiner Spielorte
+        z = [zustand(i) for i in orte]
+        rs = sorted(x for x in z if x.startswith("r"))
+        return rs[0] if rs else ("offen" if "offen" in z else "leer")
+    bild = pg.evaluate(GEZEICHNET)
+    falsch = [(e["orte"], e["zustand"], soll(e["orte"])) for e in bild if e["zustand"] != soll(e["orte"])]
+    check("Jeder Punkt und jedes Bündel trägt den Zustand, den die Rechnung von Hand ergibt", not falsch, str(falsch[:3]))
+    ist = {e["zustand"] for e in bild}
+    check("Es gibt bewertete und andere Punkte", any(v.startswith("r") for v in ist) and len(ist) >= 2, str(sorted(ist)))
+    # Hineinzoomen, bis der Spielort des bewerteten Acts einzeln dasteht: ein Tipp auf sein Bündel zoomt.
     zp = pg.locator(f'.ort[data-ort="{ziel["v"]}"]')
+    for _ in range(8):
+        if zp.count(): break
+        b_ = next(e for e in pg.evaluate(GEZEICHNET) if ziel["v"] in e["orte"])
+        pg.mouse.click(b_["x"], b_["y"]); pg.wait_for_timeout(900)
+    check("Ein Tipp auf ein Bündel zoomt hinein, bis der Spielort einzeln dasteht", zp.count() == 1)
     check("Am Spielort des bewerteten Acts steht die Note als Zahl im Punkt",
-          zustand(ziel["v"]).startswith("r") and zp.inner_text().strip() != "" and zp.inner_text().strip()[0].isdigit(),
+          zustand(ziel["v"]).startswith("r") and zp.inner_text().strip()[:1].isdigit(),
           f'{zustand(ziel["v"])} „{zp.inner_text()}“')
-    check("Es gibt alle drei Arten: bewertet, unbewertet, gerade nichts",
-          {"offen", "leer"} <= set(ist.values()) and any(v.startswith("r") for v in ist.values()), str(sorted(set(ist.values()))))
     zp.click(force=True); pg.wait_for_selector("#ort:not([hidden])")
     check("Ein Tipp auf den Punkt zeigt, was dort läuft",
           alt["venues"][ziel["v"]]["n"] in pg.inner_text("#ort h2")

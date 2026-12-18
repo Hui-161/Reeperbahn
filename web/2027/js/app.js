@@ -326,18 +326,24 @@ function zeitZeichnen() {
    und wie man es bewertet hat: die Zahl im Punkt ist die beste eigene Note.
    Der Regler faehrt durch den Abend. Gerechnet wird in ort.js. Leaflet wird
    erst beim ersten Oeffnen geladen - wer nur durchhoert, laedt es nie. */
-let karte_ = null, punkte = new Map(), leafletLaedt = null;
+let karte_ = null, gruppe = null, punkte = new Map(), leafletLaedt = null;
 
 function leaflet() {
-  if (window.L) return Promise.resolve();
   if (!leafletLaedt) {
-    leafletLaedt = new Promise((ja, nein) => {
-      const css = document.createElement('link');
-      css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css';
+    const skript = (src) => new Promise((ja, nein) => {
       const js = document.createElement('script');
-      js.src = 'vendor/leaflet/leaflet.js'; js.onload = ja; js.onerror = () => { leafletLaedt = null; nein(); };
-      document.head.append(css, js);
+      js.src = src; js.onload = ja; js.onerror = nein;
+      document.head.append(js);
     });
+    for (const href of ['vendor/leaflet/leaflet.css', 'vendor/leaflet/MarkerCluster.css']) {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = href;
+      document.head.append(css);
+    }
+    // Nacheinander: das Buendeln haengt sich an das fertige Leaflet.
+    leafletLaedt = skript('vendor/leaflet/leaflet.js')
+      .then(() => skript('vendor/leaflet/leaflet.markercluster.js'))
+      .catch((e) => { leafletLaedt = null; throw e; });
   }
   return leafletLaedt;
 }
@@ -379,22 +385,40 @@ async function karteZeichnen() {
     const nah = [...mitOrt].sort((x, y) => Math.hypot(x[0].lat - mLat, (x[0].lng - mLng) * .6) - Math.hypot(y[0].lat - mLat, (y[0].lng - mLng) * .6))
       .slice(0, Math.max(1, Math.ceil(mitOrt.length * .85)));
     karte_.fitBounds(nah.map(([v]) => [v.lat, v.lng]), { padding: [24, 24] });
+    /* Im Kiez liegen die Spielorte dicht beieinander und ueberdeckten sich.
+       Nahe Punkte werden deshalb gebuendelt: das Buendel traegt die beste
+       Note seiner Spielorte und daneben ihre Zahl. Ein Tipp zoomt hinein. */
+    gruppe = window.L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false,
+      iconCreateFunction(c) {
+        const kinder = c.getAllChildMarkers();
+        const noten = kinder.map((m) => m.options.lage.beste).filter(Boolean);
+        const beste = noten.length ? Math.min(...noten) : 0;
+        const zustand = beste ? 'r' + eimer(beste)
+          : (kinder.some((m) => m.options.lage.zustand === 'offen') ? 'offen' : 'leer');
+        return window.L.divIcon({ className: '', iconSize: [36, 36],
+          html: `<span class="ort buendel ort-${zustand}" data-orte="${kinder.map((m) => m.options.ort).join(',')}">${
+            beste ? notenText(beste) : (zustand === 'offen' ? '·' : '')}<small>${kinder.length}</small></span>` });
+      } });
     for (const [v, i] of mitOrt) {
       const m = window.L.marker([v.lat, v.lng], { icon: window.L.divIcon({ className: '', html: '', iconSize: [28, 28] }),
-                                                  title: v.n, keyboard: true }).addTo(karte_);
+                                                  title: v.n, keyboard: true, ort: i, lage: { zustand: 'leer', beste: 0 } });
       m.on('click', () => ortOeffnen(i));
       punkte.set(i, m);
+      gruppe.addLayer(m);
     }
+    karte_.addLayer(gruppe);
   }
   karte_.invalidateSize();
   const L = ortsLage(S.data, S.tag, min, mine);
   for (const [i, m] of punkte) {
     const o = L.get(i) || { zustand: 'leer', beste: 0 };
+    m.options.lage = o;
     // Die Zahl steht im Punkt: Farbe allein ist fuer Farbfehlsichtige keine Information.
     m.setIcon(window.L.divIcon({ className: '', iconSize: [28, 28],
       html: `<span class="ort ort-${o.zustand}" data-ort="${i}">${o.beste ? notenText(o.beste) : (o.zustand === 'offen' ? '·' : '')}</span>` }));
     m.setZIndexOffset(o.zustand === 'leer' ? 0 : (o.beste ? 2000 - o.beste * 100 : 500));
   }
+  gruppe.refreshClusters();
   if (offenerOrt != null) ortOeffnen(offenerOrt, true);
 }
 
@@ -419,7 +443,7 @@ function ortOeffnen(i, still = false) {
   if (!still) {
     k.scrollTop = 0;
     // Der getippte Punkt soll nicht unter dem Blatt liegen.
-    if (karte_ && v.lat != null) karte_.panInside([v.lat, v.lng], { paddingTopLeft: [30, 30], paddingBottomRight: [30, k.offsetHeight + 20] });
+    if (karte_ && v.lat != null && karte_.hasLayer(punkte.get(i))) karte_.panInside([v.lat, v.lng], { paddingTopLeft: [30, 30], paddingBottomRight: [30, k.offsetHeight + 20] });
   }
 }
 
