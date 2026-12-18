@@ -30,6 +30,9 @@ jobs:
       - name: Archiv-Rechnung und Excel-Schreiber testen
         run: node web/test_archive.mjs
 
+      - name: Rechnung der App 2027 testen
+        run: node tests27/test_kern.mjs
+
       - name: Web-Daten aus dem eingecheckten Snapshot bauen
         run: python3 build_web.py --offline || python3 build_web.py
 
@@ -47,6 +50,7 @@ jobs:
         run: node --check worker/index.js && node --check web/app.js
              && node --check web/team.js && node --check web/sw.js
              && node --check web/archive.js && node --check web/xlsx.js
+             && for f in web/2027/js/*.js web/2027/sw.js; do node --check "$f" || exit 1; done
 
       - name: Web-App im Browser testen (mit echten Headern)
         run: |
@@ -56,6 +60,9 @@ jobs:
             sleep 1
           done
           python3 web/test_e2e.py
+
+      - name: App 2027 im Browser testen
+        run: python3 tests27/test_e2e.py
 
       - name: Team-Abgleich zwischen zwei Geraeten testen
         run: BASE_URL=http://127.0.0.1:8898 python3 web/test_team.py

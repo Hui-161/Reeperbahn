@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reeperbahn 2027</title>
+<meta name="description" content="Eigener Begleiter für das Reeperbahn Festival 2027 — Acts anhören und vorbewerten.">
+<meta name="theme-color" content="#1c1a2b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e0d8f4" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-row">
+    <h1>Reeperbahn <span>2027</span></h1>
+    <button id="btn-menu" class="icon-btn" aria-label="Menü" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+  <input id="q" type="search" placeholder="Künstler:in, Genre, Land …" autocomplete="off"
+         autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Suchen">
+  <nav class="chips" aria-label="Filter">
+    <button class="chip" data-filter="alle" aria-pressed="true">Alle</button>
+    <button class="chip" data-filter="offen" aria-pressed="false">Noch offen</button>
+    <button class="chip" data-filter="fav" aria-pressed="false"><span aria-hidden="true">♥</span> Favoriten</button>
+  </nav>
+</header>
+
+<main>
+  <p id="hinweis" class="hinweis" role="status" hidden></p>
+  <p id="lage" class="lage"></p>
+  <div id="liste" class="liste"><p class="leer">Lade Programm …</p></div>
+</main>
+
+<dialog id="detail" class="blatt" aria-label="Act"></dialog>
+
+<dialog id="menu" class="blatt" aria-label="Menü">
+  <div class="blatt-kopf">
+    <h2>Menü</h2>
+    <button class="icon-btn" data-zu aria-label="Schließen">✕</button>
+  </div>
+  <section>
+    <h3>Ansicht</h3>
+    <div class="knoepfe">
+      <button type="button" data-ansicht="system">Systemvorgabe</button>
+      <button type="button" data-ansicht="light">Hell</button>
+      <button type="button" data-ansicht="dark">Dunkel</button>
+    </div>
+  </section>
+  <section>
+    <h3>Team</h3>
+    <p class="klein" id="team-lage"></p>
+    <div class="knoepfe">
+      <button type="button" id="team-jetzt" hidden>Jetzt abgleichen</button>
+      <button type="button" id="team-raus" hidden>Team verlassen</button>
+    </div>
+  </section>
+  <section>
+    <h3>Meine Bewertungen</h3>
+    <p class="klein" id="bilanz"></p>
+    <div class="knoepfe">
+      <button type="button" id="sichern">Sichern (JSON)</button>
+      <button type="button" id="laden">Datei laden</button>
+    </div>
+    <input id="datei" type="file" accept="application/json,.json" hidden>
+  </section>
+  <section>
+    <h3>Vorjahr</h3>
+    <div class="knoepfe"><a href="../2026/">Archiv 2026 öffnen</a></div>
+  </section>
+</dialog>
+
+<!-- Liegt ausserhalb der Liste, damit ein Neuaufbau sie nicht anhaelt. -->
+<div id="player" class="player" hidden>
+  <div class="player-kopf">
+    <span id="player-name" class="player-name"></span>
+    <div id="player-noten" class="noten mini"></div>
+    <button type="button" class="icon-btn" id="player-zu" aria-label="Player schließen">✕</button>
+  </div>
+  <div id="player-platz"></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="fuss"><span id="stand"></span><span>Bewertungen liegen nur auf diesem Gerät und verschlüsselt im Team.</span></footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

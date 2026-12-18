@@ -1,0 +1,13 @@
+{
+  "name": "Reeperbahn 2027",
+  "short_name": "Reeperbahn 27",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#12111c",
+  "theme_color": "#12111c",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

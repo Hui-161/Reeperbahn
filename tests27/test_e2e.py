@@ -1,0 +1,192 @@
+"""Browser-Test der App 2027 unter /2027/.
+
+Der Server muss laufen, mit den echten Kopfzeilen und der nachgebildeten
+Team-API:   python3 web/serve_local.py   dann   python3 tests27/test_e2e.py
+
+Die Erwartungen werden aus dem Programm berechnet, nicht festgeschrieben:
+es waechst ueber das Jahr, und kein Test darf am Datum haengen.
+"""
+from playwright.sync_api import sync_playwright
+import json, os, sys, time, urllib.request
+
+BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8898")
+APP = BASE + "/2027/"
+FAILS = []
+def check(name, cond, extra=""):
+    print(("  OK   " if cond else "  FAIL ") + name + (f"  {extra}" if extra else ""))
+    if not cond: FAILS.append(name)
+
+lineup = json.loads(urllib.request.urlopen(APP + "data/lineup.json").read())
+acts = sorted(lineup["acts"], key=lambda a: a["n"].casefold())
+N = len(acts)
+A, B = acts[0], acts[1]
+TEAM = {"teamId": "TestTeam2027abcdefghij", "name": "Ich", "pass": "eine-lange-passphrase"}
+
+def neu(b, breite=390, **kw):
+    ctx = b.new_context(viewport={"width": breite, "height": 844}, locale="de-DE", **kw)
+    pg = ctx.new_page()
+    pg.fehler, pg.f404, pg.puts = [], [], []
+    pg.on("pageerror", lambda e: pg.fehler.append(str(e)))
+    pg.on("console", lambda m: pg.fehler.append(m.text) if m.type == "error" and "ERR_" not in m.text else None)
+    pg.on("response", lambda r: pg.f404.append(r.url) if r.status == 404 and "127.0.0.1" in r.url else None)
+    pg.on("request", lambda r: pg.puts.append(r.url) if r.method == "PUT" else None)
+    return ctx, pg
+
+def offen(pg):
+    pg.goto(APP, wait_until="load"); pg.wait_for_selector(".act", timeout=20000)
+
+with sync_playwright() as p:
+    launch = {"args": ["--no-sandbox"]}
+    if os.environ.get("PW_CHROMIUM"): launch["executable_path"] = os.environ["PW_CHROMIUM"]
+    b = p.chromium.launch(**launch)
+
+    # --- Liste, Bewerten, Filter ---
+    ctx, pg = neu(b)
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("() => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify({ 10864: 2 })); }")
+    offen(pg)
+    check("Alle angekündigten Acts stehen da, alphabetisch", pg.locator(".act").count() == N
+          and pg.locator(".act h2").first.inner_text().strip() == A["n"], f"{pg.locator('.act').count()} von {N}")
+    check("Die Lage nennt die Zahl und dass Spielzeiten folgen",
+          f"{N} Acts angekündigt" in pg.inner_text("#lage"), pg.inner_text("#lage"))
+    pg.locator(f'.act[data-id="{A["id"]}"] .act-text').click(); pg.wait_for_selector("#detail[open]")
+    check("Die Karte öffnet das Detail des Acts", pg.inner_text("#detail h2").strip() == A["n"])
+    pg.click('#detail [data-r="1.5"]'); pg.wait_for_timeout(200)
+    check("Die Note liegt unter rbf27 und nur dort",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))") == {str(A["id"]): 1.5}
+          and pg.evaluate("() => localStorage.getItem('rbf26.rate')") == '{"10864":2}')
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    karte = pg.locator(f'.act[data-id="{A["id"]}"]')
+    check("Die Karte trägt die Note als Zahl und die Farbe des Eimers",
+          karte.locator(".note").inner_text() == "1,5" and "hat-1" in karte.get_attribute("class"))
+    check("Der Zähler „Noch offen“ und die Lage ziehen mit", f"({N - 1})" in pg.inner_text('[data-filter="offen"]')
+          and "1 bewertet" in pg.inner_text("#lage"), pg.inner_text("#lage"))
+    pg.click('[data-filter="offen"]'); pg.wait_for_timeout(200)
+    check("„Noch offen“ zeigt nur Unbewertete", pg.locator(".act").count() == N - 1
+          and pg.locator(f'.act[data-id="{A["id"]}"]').count() == 0)
+    y = pg.evaluate("() => scrollY")
+    pg.locator(f'.act[data-id="{B["id"]}"] .act-text').click(); pg.wait_for_selector("#detail[open]")
+    pg.click('#detail [data-r="3"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    check("Ein eben bewerteter Act bleibt bis zum Filterwechsel stehen, die Liste springt nicht",
+          pg.locator(f'.act[data-id="{B["id"]}"]').count() == 1 and pg.evaluate("() => scrollY") == y)
+    pg.click('[data-filter="alle"]'); pg.click('[data-filter="offen"]'); pg.wait_for_timeout(200)
+    check("Nach dem Filterwechsel ist er weg", pg.locator(f'.act[data-id="{B["id"]}"]').count() == 0)
+    pg.click('[data-filter="alle"]')
+    pg.click(f'.act[data-id="{A["id"]}"] [data-fav]'); pg.wait_for_timeout(150)
+    pg.click('[data-filter="fav"]'); pg.wait_for_timeout(200)
+    check("Favorit setzen und danach filtern", pg.locator(".act").count() == 1
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.fav'))") == [A["id"]])
+    pg.click('[data-filter="alle"]')
+    pg.fill("#q", A["n"][:5]); pg.wait_for_timeout(400)
+    check("Die Suche engt die Liste ein", 1 <= pg.locator(".act").count() < N)
+    pg.fill("#q", ""); pg.wait_for_timeout(300)
+
+    # --- Anspielen: der Player liegt unter der Liste, bewerten geht daneben ---
+    mit_sp = next(a for a in acts if "/artist/" in (a.get("sp") or "") and a["id"] not in (A["id"], B["id"]))
+    pg.click(f'.act[data-id="{mit_sp["id"]}"] [data-spiel]'); pg.wait_for_selector("#player:not([hidden]) iframe")
+    check("Anspielen öffnet den Spotify-Player und nicht das Detail",
+          pg.get_attribute("#player iframe", "src").startswith("https://open.spotify.com/embed/artist/")
+          and not pg.evaluate("() => document.querySelector('#detail').open"))
+    pg.click('#player [data-r="2"]'); pg.wait_for_timeout(200)
+    check("Bewerten in der Anspielleiste: Note in Karte und Speicher",
+          pg.locator(f'.act[data-id="{mit_sp["id"]}"] .note').inner_text() == "2"
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))").get(str(mit_sp["id"])) == 2)
+    check("Die letzte Karte verschwindet nicht unter der Leiste", pg.evaluate("""() => {
+      scrollTo(0, document.body.scrollHeight);
+      const k = [...document.querySelectorAll('.act')].pop().getBoundingClientRect();
+      return k.bottom <= document.querySelector('#player').getBoundingClientRect().top + 1; }"""))
+    pg.click("#player-zu"); pg.wait_for_timeout(150)
+    check("Schließen leert den Player", pg.locator("#player").is_hidden() and pg.locator("#player iframe").count() == 0)
+
+    # --- Menü: Ansicht, Sicherung ---
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]")
+    pg.click('[data-ansicht="dark"]'); pg.wait_for_timeout(150)
+    farbe = pg.evaluate("""() => ({ t: document.documentElement.dataset.theme,
+      meta: document.querySelector('meta[name="theme-color"]').content.trim(),
+      band: getComputedStyle(document.documentElement).getPropertyValue('--bg-top').trim() })""")
+    check("Dunkel schaltet um, die Statusleiste trägt die Farbe der Kopfleiste",
+          farbe["t"] == "dark" and farbe["meta"] == farbe["band"] != "", str(farbe))
+    check("Ohne Team sagt das Menü, wie es weitergeht", "Kein Team" in pg.inner_text("#team-lage"))
+    with pg.expect_download() as dl: pg.click("#sichern")
+    sich = json.load(open(dl.value.path(), encoding="utf-8"))
+    check("Die Sicherung trägt Noten und Favoriten, aber kein Team und keine Passphrase",
+          sich["kind"] == "rbf27-auswahl" and sich["rate"][str(A["id"])] == 1.5 and sich["fav"] == [A["id"]]
+          and "team" not in sich and "pass" not in json.dumps(sich))
+    check("Keine JS-Fehler, keine CSP-Verletzung, kein 404", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
+    ctx.close()
+
+    # --- Schmal: 320 Pixel ---
+    ctx, pg = neu(b, breite=320)
+    offen(pg)
+    check("320 px: die Liste läuft nicht seitlich über", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+    pg.locator(".act .act-text").first.click(); pg.wait_for_selector("#detail[open]")
+    check("320 px: das Detail auch nicht, und alle sieben Noten sind tippbar",
+          pg.evaluate("() => document.querySelector('#detail').scrollWidth <= innerWidth")
+          and pg.evaluate("() => [...document.querySelectorAll('#detail [data-r]')].every(b => b.getBoundingClientRect().width >= 16)"))
+    ctx.close()
+
+    # --- Hinweis aus dem Vorjahr: das Programm meldet einen Wiederkehrer ---
+    ctx, pg = neu(b)
+    def mit_frueher(route):
+        d = json.loads(json.dumps(lineup)); d["acts"][0]["frueher"] = {"2026": 4711}
+        route.fulfill(json=d)
+    pg.route("**/2027/data/lineup.json", mit_frueher)
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("""() => { localStorage.clear();
+      localStorage.setItem('rbf26.rate', JSON.stringify({ 4711: 1.5 }));
+      localStorage.setItem('rbf26.seen', JSON.stringify([4711]));
+      localStorage.setItem('rbf26.commit', JSON.stringify({ 4711: { vvk: true } })); }""")
+    offen(pg)
+    wk = pg.locator(f'.act[data-id="{lineup["acts"][0]["id"]}"]')
+    check("Ein Wiederkehrer zeigt, was man 2026 von ihm hielt",
+          wk.locator(".act-alt").inner_text() == "2026 dabei · Note 1,5 · gesehen · Vorverkauf",
+          wk.locator(".act-alt").inner_text() if wk.locator(".act-alt").count() else "kein Hinweis")
+    check("Der Hinweis ist keine Note: der Act gilt als offen", wk.locator(".note").count() == 0
+          and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None)
+    check("Andere Acts tragen keinen Hinweis", pg.locator(".act-alt").count() == 1)
+    ctx.close()
+
+    # --- Team: aus 2026 übernommen, eigenes Dokument je Jahr, fremde Noten verdeckt ---
+    ctx1, g1 = neu(b)
+    ctx2, g2 = neu(b)
+    for g, member in ((g1, "geraetEins"), (g2, "geraetZwei")):
+        g.goto(BASE + "/", wait_until="load")
+        g.evaluate("""([t, m]) => { localStorage.clear();
+          localStorage.setItem('rbf26.team', JSON.stringify({ ...t, memberId: m, name: m })); }""", [TEAM, member])
+        offen(g)
+    check("Das Team aus 2026 ist übernommen, mit derselben Kennung",
+          g1.evaluate("() => JSON.parse(localStorage.getItem('rbf27.team'))")["teamId"] == TEAM["teamId"]
+          and "übernommen" in g1.inner_text("#toast"))
+    g1.wait_for_timeout(1500)
+    check("Geschrieben wird unter der Team-Kennung mit Jahresendung",
+          bool(g1.puts) and all(f'/api/team/{TEAM["teamId"]}-27/geraetEins' in u for u in g1.puts), str(g1.puts[:2]))
+    # Gerät zwei bewertet; Gerät eins sieht davon erst nur ein Fragezeichen.
+    g2.locator(f'.act[data-id="{A["id"]}"] .act-text').click(); g2.wait_for_selector("#detail[open]")
+    g2.click('#detail [data-r="4"]'); g2.keyboard.press("Escape")
+    g2.wait_for_timeout(5500)                       # die Verzögerung vor dem Schreiben
+    k1 = g1.locator(f'.act[data-id="{A["id"]}"]')
+    ende = time.time() + 50                        # der Mock bildet die 30 s Verzögerung von KV nach
+    while time.time() < ende and k1.locator(".verdeckt").count() == 0:
+        g1.click("#btn-menu"); g1.wait_for_selector("#menu[open]"); g1.click("#team-jetzt"); g1.wait_for_timeout(2500)
+    check("Die Note des Teams bleibt verdeckt, bis man selbst bewertet hat",
+          k1.locator(".verdeckt").count() == 1 and k1.locator(".note-4").count() == 0)
+    g1.locator(f'.act[data-id="{A["id"]}"] .act-text').click(); g1.wait_for_selector("#detail[open]")
+    check("Auch das Detail verrät sie vorher nicht", "sobald du selbst bewertet hast" in g1.inner_text("#detail .d-team"))
+    g1.click('#detail [data-r="2"]'); g1.wait_for_timeout(200)
+    check("Mit eigener Note steht sie da, samt Schnitt",
+          "geraetZwei" in g1.inner_text("#detail .d-team") and "Schnitt mit dir 3" in g1.inner_text("#detail .d-team"),
+          g1.inner_text("#detail .d-team"))
+    g1.keyboard.press("Escape"); g1.wait_for_timeout(200)
+    check("Und an der Karte umrandet neben der eigenen", k1.locator(".note.fremd.note-4").count() == 1
+          and k1.locator(".note-2:not(.fremd)").count() == 1)
+    g1.reload(wait_until="load"); g1.wait_for_selector(".act")
+    check("Nach einem Neustart ist die Team-Note ohne Netzabruf wieder da",
+          g1.locator(f'.act[data-id="{A["id"]}"] .note.fremd.note-4').count() == 1)
+    check("Notizen gehen nicht ins Team", "note" not in json.dumps(g1.evaluate(
+        "() => JSON.parse(localStorage.getItem('rbf27.andere'))")))
+    check("Keine JS-Fehler im Team-Abgleich", not g1.fehler and not g2.fehler, str((g1.fehler + g2.fehler)[:2]))
+    ctx1.close(); ctx2.close()
+    b.close()
+
+print("\n" + ("ALLE PRUEFUNGEN BESTANDEN" if not FAILS else f"FEHLGESCHLAGEN: {FAILS}"))
+sys.exit(1 if FAILS else 0)

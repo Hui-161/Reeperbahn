@@ -32,6 +32,10 @@
 /2026/*
   Cache-Control: no-cache
 
+# Die App 2027 (Vorschau): ES-Module ohne Version im Namen, also immer revalidieren.
+/2027/*
+  Cache-Control: no-cache
+
 # Programmdaten aendern sich taeglich.
 /data/*
   Cache-Control: public, max-age=300, must-revalidate

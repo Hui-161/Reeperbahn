@@ -311,6 +311,16 @@ python3 web/serve_local.py       # lokal ansehen, mit echten Headern
 python3 web/test_e2e.py          # Browsertest
 ```
 
+## Die App 2027 (Vorschau unter /2027/)
+
+Neubau fuer das Festival 2027, solange es noch keine Spielzeiten gibt: Acts
+anhoeren und vorbewerten. Liegt in `web/2027/` als ES-Module ohne Build-Schritt
+(`js/kern.js` rechnet, `js/speicher.js` speichert unter `rbf27.`, `js/team.js`
+gleicht ab, `js/app.js` zeichnet). Grundlage sind `ERKENNTNISSE.md` und
+`DATENVERTRAG.md`. Die Hauptseite zeigt weiter 2026, das Archiv liegt
+eingefroren unter `/2026/`. Tests: `node tests27/test_kern.mjs` und
+`python3 tests27/test_e2e.py`.
+
 ## Archiv-Modus (nach dem Festival)
 
 Im Menue der Schalter **"Archiv-Modus"**: dieselbe App mit anderem Gesicht.
