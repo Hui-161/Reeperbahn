@@ -185,7 +185,11 @@ with sync_playwright() as p:
     ctx.close()
 
     # --- Hinweis aus dem Vorjahr: das Programm meldet einen Wiederkehrer ---
-    ctx, pg = neu(b)
+    # Ohne Service Worker: der Besuch der Hauptseite unten meldet deren Worker
+    # an, und was der abruft, sieht pg.route nicht. Dann kam je nach Tempo das
+    # echte Programm ohne Wiederkehrer an - der Test fiel in einem von vier
+    # Läufen durch.
+    ctx, pg = neu(b, service_workers="block")
     def mit_frueher(route):
         d = json.loads(json.dumps(lineup)); d["acts"][0]["frueher"] = {"2026": 4711}
         route.fulfill(json=d)
