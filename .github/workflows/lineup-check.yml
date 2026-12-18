@@ -5,33 +5,15 @@ name: lineup-check
 # Cloudflare-Build aus (Workers Builds, siehe DEPLOY.md Weg A) - deshalb
 # kostet nicht der Lauf etwas, sondern die Aenderung.
 on:
-  # Der Zeitplan ruht seit 2026-12-18 (Entscheidung Lars): das Festival 2026 ist
-  # vorbei, das Archiv liegt eingefroren unter web/2026/. Er wird mit der Edition
-  # 2027 wieder eingeschaltet - dann mit den Festivaltagen 15.-19. September.
-  # Von Hand startbar bleibt der Lauf.
-  # schedule:
-  #   # Das ganze Jahr einmal taeglich.
-  #   - cron: "30 5 * * *"
-  #   # Waehrend des Festivals stuendlich. Dann aendern sich Zeiten, Absagen
-  #   # und Nachtraege laufend, und ein Stand von gestern frueh taugt nicht
-  #   # mehr zum Planen. Der Lauf dauert 43 Sekunden, das Repo ist
-  #   # oeffentlich, Actions-Minuten kosten also nichts.
-  #   #
-  #   # Halbstuendlich war es kurz - zurueckgedreht, weil nicht der Lauf das
-  #   # knappe Gut ist, sondern das, was er ausloest: jeder Commit mit neuen
-  #   # Daten startet einen Cloudflare-Build (siehe DEPLOY.md). Stuendlich
-  #   # heisst hoechstens 24 statt 48 Builds am Tag und halbiert zugleich die
-  #   # Last bei der Quelle: rund 550 statt 1.100 Anfragen an fuenf Tagen.
-  #   # Eine Stunde alt reicht zum Planen eines Abends allemal.
-  #   #
-  #   # Krumme Minute mit Absicht: zur vollen Stunde stehen bei GitHub die
-  #   # meisten Zeitplaene an, und genau dann sind die Verzoegerungen am
-  #   # groessten.
-  #   #
-  #   # Die Tage stehen fest verdrahtet (16.-20. September), weil das
-  #   # Festival jedes Jahr an anderen Tagen liegt. Der 20. ist dabei, weil
-  #   # der Samstagabend bis in den Sonntag hineinreicht.
-  #   - cron: "7 * 16-20 9 *"
+  schedule:
+    # Einmal taeglich, seit 2026-12-18 fuer die Edition 2027 (siehe JAHRE in
+    # rbf_core.py). Das Programm 2026 ist eingefroren unter web/2026/.
+    - cron: "30 5 * * *"
+    # Waehrend des Festivals stuendlich - fuer 2027 noch einzuschalten, mit den
+    # Tagen 15.-19. September: - cron: "7 * 15-19 9 *"
+    # Stuendlich und nicht halbstuendlich, weil jeder Commit mit neuen Daten
+    # einen Cloudflare-Build startet; krumme Minute, weil zur vollen Stunde bei
+    # GitHub die meisten Zeitplaene anstehen.
   workflow_dispatch:
 
 permissions:
@@ -62,7 +44,7 @@ jobs:
         id: sync
         run: |
           set +e
-          python3 sync.py --quiet > diff.txt 2> sync.err
+          python3 sync.py --jahr 2027 --quiet > diff.txt 2> sync.err
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           cat sync.err >&2
@@ -112,12 +94,12 @@ jobs:
           exit 0
 
       - name: Web-Daten neu bauen
-        run: python3 build_web.py
+        run: python3 build_web.py --jahr 2027
 
       # Muss NACH build_web laufen und immer, nicht nur bei Aenderungen:
       # sonst faellt die Datei beim naechsten Lauf ohne Aenderung weg.
       - name: Aenderungsliste fuer die App bauen
-        run: python3 build_changes.py
+        run: python3 build_changes.py --jahr 2027
 
       - name: Aenderungen in die Job-Zusammenfassung
         if: steps.sync.outputs.code == '10'
@@ -154,14 +136,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/snapshots web/data
+          git add data/2027/snapshots web/2027/data
           if git diff --staged --quiet; then
             echo "Nichts zu committen."
           else
             git commit -m "Line-up-Aktualisierung $(date -u +%F)"
             # Bei halbstuendigen Laeufen ist main zwischendurch weitergezogen
             # - ein blosses push wird dann abgelehnt. Rebase ist hier sicher:
-            # dieser Lauf aendert nur data/snapshots und web/data, und daran
+            # dieser Lauf aendert nur data/2027/snapshots und web/2027/data, und daran
             # arbeitet sonst niemand.
             git pull --rebase origin main
             git push

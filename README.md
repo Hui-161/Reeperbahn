@@ -367,6 +367,8 @@ Team-Abgleich - sie ist die persoenlichste Aussage der ganzen App.
 python3 fetch_lineup.py --editions          # Editionen auflisten
 python3 fetch_lineup.py --edition 4         # Line-up holen
 python3 sync.py                             # holen + Aenderungen melden
+python3 sync.py --jahr 2027                 # dasselbe fuer 2027 (Ablage: data/2027/, web/2027/data/)
+python3 build_web.py --jahr 2027            # Web-Daten 2027 bauen
 python3 rbf_core.py diff                    # letzte zwei Snapshots
 python3 rbf_core.py csv shows.json          # flache Tabelle
 python3 rbf_core.py ics shows.json --artists "shame,Lowertown"

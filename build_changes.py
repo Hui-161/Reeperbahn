@@ -23,10 +23,8 @@ import json
 import re
 from pathlib import Path
 
-from rbf_core import Show, diff
+from rbf_core import JAHRE, Show, diff
 
-SNAPS = Path("data/snapshots")
-OUT = Path("web/data/changes.json")
 
 # Nur das, was den Abend veraendert. "description" oder "image" gehoeren
 # ausdruecklich nicht dazu.
@@ -98,10 +96,12 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--keep", type=int, default=60,
                     help="wie viele Aenderungen hoechstens ausgegeben werden")
-    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--jahr", type=int, default=2026, choices=sorted(JAHRE))
+    ap.add_argument("--out")
     args = ap.parse_args()
+    args.out = args.out or str(Path(JAHRE[args.jahr][2]) / "changes.json")
 
-    files = sorted(SNAPS.glob("snapshot-*.json"))
+    files = sorted(Path(JAHRE[args.jahr][1]).glob("snapshot-*.json"))
     if len(files) < 2:
         # Kein Vergleich moeglich - trotzdem eine gueltige Datei schreiben,
         # damit die App nicht auf ein 404 laeuft.

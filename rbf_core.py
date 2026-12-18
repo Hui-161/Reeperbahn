@@ -33,6 +33,39 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SNAPSHOT_DIR = Path("data/snapshots")
+
+# Je Festivaljahr: Edition der Quelle, Ablage der Snapshots, Ordner der Web-Daten.
+# 2026 liegt an den alten Orten, damit die Historie dort bleibt, wo sie ist.
+JAHRE = {
+    2026: ("4", "data/snapshots", "web/data"),
+    2027: ("5", "data/2027/snapshots", "web/2027/data"),
+}
+# Die Uhr (Repo Pebble, rbf.h) fasst nicht mehr - siehe DATENVERTRAG.md.
+UHR_GRENZEN = {"acts": 512, "shows": 768, "venues": 64, "genres": 24, "days": 8}
+
+
+def spotify_id(url: str | None) -> str | None:
+    m = re.search(r"/artist/([A-Za-z0-9]{22})", url or "")
+    return m.group(1) if m else None
+
+
+def wiedererkennen(acts: list[dict], alte: list[dict]) -> dict:
+    """Act-Kennung neu -> Act-Kennung im Vorjahr. Erst ueber die Spotify-ID,
+    sonst ueber den Namen - aber nur, wenn der im Vorjahr eindeutig war.
+    Geprueft an 2025/2026: 16 von 17 Wiederkehrern trugen dieselbe ID."""
+    name = lambda a: re.sub(r"\s+", " ", a.get("n") or "").strip().casefold()
+    per_sp = {spotify_id(a.get("sp")): a["id"] for a in alte if spotify_id(a.get("sp"))}
+    namen: dict = {}
+    for a in alte:
+        namen.setdefault(name(a), []).append(a["id"])
+    out = {}
+    for a in acts:
+        treffer = per_sp.get(spotify_id(a.get("sp")))
+        if treffer is None and len(namen.get(name(a), [])) == 1:
+            treffer = namen[name(a)][0]
+        if treffer is not None:
+            out[a["id"]] = treffer
+    return out
 SITE = "https://www.reeperbahnfestival.com"
 
 # Felder, deren Aenderung als inhaltliche Aenderung gemeldet wird.
@@ -374,6 +407,14 @@ def load_shows(path: str | Path) -> list[Show]:
 
 
 def selftest() -> int:
+    _sp = "https://open.spotify.com/intl-de/artist/4KfTSPmiPutKQOrDDwrjuw?si=x"
+    _alt = [{"id": 1, "n": "A Mess", "sp": _sp}, {"id": 2, "n": "Ohne Link", "sp": None},
+            {"id": 3, "n": "Doppelt", "sp": None}, {"id": 4, "n": "doppelt ", "sp": None}]
+    _neu = [{"id": 11, "n": "Umbenannt", "sp": _sp.replace("intl-de/", "")},
+            {"id": 12, "n": " ohne  link", "sp": None}, {"id": 13, "n": "Doppelt", "sp": None},
+            {"id": 14, "n": "Neu", "sp": None}]
+    assert spotify_id(_sp) == "4KfTSPmiPutKQOrDDwrjuw" and spotify_id("x/artist/") is None
+    assert wiedererkennen(_neu, _alt) == {11: 1, 12: 2}, wiedererkennen(_neu, _alt)
     """Prueft Identitaet, Diff und Snapshot-Deduplizierung an Beispieldaten."""
     a = [
         Show("shame", "2026-09-17T21:00:00+02:00", venue="Docks"),

@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 
 import gql
 from fetch_lineup import fetch_act_ids, fetch_details, to_shows
-from rbf_core import Show, SnapshotStore, diff, format_diff
+from rbf_core import JAHRE, Show, SnapshotStore, diff, format_diff
 
 # Ab welchem Anteil des letzten Stands ein Abruf noch plausibel ist. Das
 # Programm waechst waehrend der Vorbereitung, es schrumpft nicht um ein
@@ -34,8 +34,9 @@ MIN_SHARE = 0.7
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--edition", default="4", help="Edition-ID (2026 = 4)")
-    ap.add_argument("--dir", default="data/snapshots")
+    ap.add_argument("--jahr", type=int, default=2026, choices=sorted(JAHRE))
+    ap.add_argument("--edition", help="Edition-ID, Vorgabe aus --jahr")
+    ap.add_argument("--dir", help="Snapshot-Ordner, Vorgabe aus --jahr")
     ap.add_argument("--chunk", type=int, default=20)
     ap.add_argument("--delay", type=float, default=1.0)
     ap.add_argument("--json", action="store_true", help="Diff als JSON")
@@ -46,6 +47,8 @@ def main() -> int:
     args = ap.parse_args()
 
     gql.DELAY = args.delay
+    args.edition = args.edition or JAHRE[args.jahr][0]
+    args.dir = args.dir or JAHRE[args.jahr][1]
     store = SnapshotStore(args.dir)
     previous = store.latest()
 
