@@ -2,15 +2,19 @@
    speicher.js, abgeglichen in team.js. Kein Build-Schritt. */
 import { NOTEN, eimer, notenText, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
-import { store, vorjahr, teamUebernehmen } from './speicher.js';
+import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
+import { leiste, uhr, jetzt } from './zeit.js';
 import { teamClient } from './team.js';
 
 const $ = (s) => document.querySelector(s);
 const S = { data: null, filter: 'alle', q: '', spielt: null,
             sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
             dran: null,             // der Act, der im Durchhoeren gerade dran ist
+            tag: null, bis: 3,      // Zeitleiste: Festivaltag und "Noten bis"
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
+            verlauf: [], zurueck: null,   // Durchhoeren: woher man kam, und der Act, zu dem man zurueckging
             spotifyAn: false };     // nach dem ersten Anspielen laedt der Player von selbst
+probeFuellen();
 const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fav: new Set(store.get('fav', [])), note: store.get('note', {}) };
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
@@ -115,7 +119,10 @@ function zeichnen() {
   }
   $('#tab-offen').textContent = z.offen || '';
   $('#tab-alle').textContent = z.alle;
+  // Die Zeitleiste gibt es erst, wenn mindestens ein Auftritt eine Uhrzeit hat.
+  $('#tab-zeit').hidden = !S.data.shows.some((s) => !s.tbd);
   if (S.sicht === 'hoeren') hoerenZeichnen();
+  if (S.sicht === 'zeit') zeitZeichnen();
   const namen = { alle: `Alle (${z.alle})`, offen: `Noch offen (${z.offen})` };
   for (const c of document.querySelectorAll('[data-filter]')) {
     c.setAttribute('aria-pressed', String(c.dataset.filter === S.filter));
@@ -180,7 +187,8 @@ function hoerenZeichnen() {
   const h = $('#hoeren');
   const z = zaehlen(S.data, mine);
   let a = S.dran != null ? actVon(S.dran) : null;
-  if (!a || mine.rate[a.id] || S.spaeter.has(a.id)) {
+  // Wer zurueckgewischt hat, will den Act sehen, auch wenn er schon eine Note hat.
+  if (!a || (mine.rate[a.id] && S.zurueck !== a.id) || S.spaeter.has(a.id)) {
     let id = naechsterOffener(S.dran);
     // Nur noch Zurueckgestellte uebrig: dann sind die jetzt dran.
     if (id == null && S.spaeter.size) { S.spaeter.clear(); id = naechsterOffener(S.dran); }
@@ -218,7 +226,8 @@ function hoerenZeichnen() {
     <div class="knoepfe mitte">
       <button type="button" data-spaeter="${a.id}">Später</button>
       <button type="button" data-mehr="${a.id}">Mehr zum Act</button>
-    </div>`;
+    </div>
+    <p class="klein mitte-text">Wischen: nach links weiter, nach rechts zurück.</p>`;
 }
 
 const playerHtml = (emb) => `<iframe src="${esc(emb)}" title="Spotify-Player" loading="lazy"
@@ -228,6 +237,7 @@ const playerHtml = (emb) => `<iframe src="${esc(emb)}" title="Spotify-Player" lo
    ein Tipp daneben passiert schnell, und der Act waere sonst schon weg. */
 function weiter(id, note) {
   const a = actVon(id);
+  S.verlauf.push(id); S.zurueck = null;
   S.dran = naechsterOffener(id);
   hoerenZeichnen();
   scrollTo({ top: 0, behavior: 'instant' });
@@ -237,7 +247,142 @@ function weiter(id, note) {
   } });
 }
 
+/* ---------- Zeitleiste ----------
+   Der Abend als Zeitachse: was man will (Note bis … oder Favorit), in echter
+   Laenge, das Beste links. Gerechnet wird in zeit.js. Lage und Groesse der
+   Kaesten stehen ueber element.style - ein style="…" im Markup verwirft die
+   CSP stumm. */
+const PX_JE_MIN = 1.3;      // kompakt: ein Abend von 18 bis 2 Uhr passt auf gut einen Bildschirm
+const RAND = 36;            // Platz fuer die Stunden links
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const tagName = (iso) => `${WD[new Date(iso + 'T12:00:00').getDay()]} ${iso.slice(8)}.${iso.slice(5, 7)}.`;
+
+function zeitZeichnen() {
+  const tage = S.data.days;
+  const nun = jetzt(tage);
+  if (!S.tag || !tage.includes(S.tag)) S.tag = nun ? nun.tag : tage[0];
+  $('#zeit-tage').innerHTML = tage.map((t) =>
+    `<button type="button" class="chip" data-tag="${t}" title="${tagName(t)}" aria-label="${tagName(t)}"
+      aria-pressed="${t === S.tag}">${tagName(t).slice(0, 2)}</button>`).join('');
+  $('#zeit-bis').innerHTML = '<span class="klein">bis</span>' + [1, 2, 3, 4, 5].map((b) =>
+    `<button type="button" class="chip" data-bis="${b}" aria-label="Noten bis ${b}"
+      aria-pressed="${b === S.bis}">${b}</button>`).join('');
+  const L = leiste(S.data, S.tag, mine, S.bis);
+  const feld = $('#zeit-feld');
+  feld.textContent = '';
+  if (!L.kaesten.length) {
+    feld.innerHTML = `<p class="leer"><b>Für ${tagName(S.tag)} steht noch nichts in der Leiste.</b>
+      Sie zeigt Acts mit Note bis ${S.bis} und Favoriten. Bewerte ein paar Acts oder stell „Noten bis“ höher.</p>`;
+    return;
+  }
+  // Bis zu drei Spuren teilen sich die Breite ohne Scrollen; ab der vierten wird gescrollt.
+  const platz = feld.clientWidth - RAND;
+  const breit = Math.max(92, Math.min(150, Math.floor(platz / Math.min(L.spuren, 3)) - 4));
+  const flaeche = document.createElement('div');
+  flaeche.className = 'zeit-flaeche';
+  flaeche.style.height = `${(L.t1 - L.t0) * PX_JE_MIN}px`;
+  flaeche.style.width = `${RAND + L.spuren * (breit + 4)}px`;
+  for (let t = L.t0; t <= L.t1; t += 60) {
+    const st = document.createElement('div');
+    st.className = 'zeit-stunde';
+    st.style.top = `${(t - L.t0) * PX_JE_MIN}px`;
+    st.textContent = uhr(t);
+    flaeche.append(st);
+  }
+  for (const k of L.kaesten) {
+    const b = document.createElement('button');
+    const dauer = k.ende - k.start;
+    b.type = 'button';
+    b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}`;
+    b.dataset.zeitact = k.act.id;
+    b.dataset.dauer = dauer;
+    b.style.top = `${(k.start - L.t0) * PX_JE_MIN}px`;
+    b.style.height = `${Math.max(20, dauer * PX_JE_MIN - 2)}px`;
+    b.style.left = `${RAND + k.spur * (breit + 4)}px`;
+    b.style.width = `${breit}px`;
+    const ort = k.sh.v != null ? S.data.venues[k.sh.v].n : 'Spielort offen';
+    b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`;
+    // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
+    b.innerHTML = `<span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}
+      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · ${esc(ort)}</span>`;
+    flaeche.append(b);
+  }
+  if (nun && nun.tag === S.tag && nun.min >= L.t0 && nun.min <= L.t1) {
+    const strich = document.createElement('div');
+    strich.className = 'zeit-jetzt';
+    strich.style.top = `${(nun.min - L.t0) * PX_JE_MIN}px`;
+    flaeche.append(strich);
+  }
+  feld.append(flaeche);
+}
+
+/* Zum naechsten, ohne zu bewerten - und zurueck zum vorigen. Beides auch
+   per Wisch und per Pfeiltaste. */
+function ueberspringen() {
+  if (S.dran == null) return;
+  S.verlauf.push(S.dran); S.zurueck = null;
+  S.spaeter.add(S.dran);
+  hoerenZeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+}
+function zurueck() {
+  const id = S.verlauf.pop();
+  if (id == null) { toast('Davor war kein Act.', 1800); return; }
+  S.spaeter.delete(id);
+  S.dran = S.zurueck = id;
+  hoerenZeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+}
+
+/* Wischen im Durchhören: nach links weiter, nach rechts zurueck. Bewertet
+   wird damit NICHT - 2026 loesten Wischgesten zu oft versehentlich eine Note
+   aus, deshalb bleibt die Note ein bewusster Tipp. Senkrechtes Scrollen
+   gehoert dem Browser (touch-action: pan-y), also bleiben alle Zuhoerer
+   passiv. */
+const WISCH_WEITE = 64;
+let wisch = null, klickSperre = 0;
+const hoer = $('#hoeren');
+hoer.addEventListener('touchstart', (e) => {
+  // Auch ohne Act (alles bewertet): von dort fuehrt der Wisch nach rechts zurueck.
+  wisch = e.touches.length === 1
+    ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, quer: false } : null;
+}, { passive: true });
+hoer.addEventListener('touchmove', (e) => {
+  if (!wisch) return;
+  wisch.dx = e.touches[0].clientX - wisch.x;
+  const dy = e.touches[0].clientY - wisch.y;
+  if (!wisch.quer && Math.abs(dy) > Math.abs(wisch.dx)) { wisch = null; hoer.style.transform = ''; return; }
+  if (Math.abs(wisch.dx) > 12) wisch.quer = true;
+  if (wisch.quer) { hoer.style.transform = `translateX(${wisch.dx}px)`; hoer.style.opacity = String(1 - Math.min(.5, Math.abs(wisch.dx) / 400)); }
+}, { passive: true });
+const wischEnde = () => {
+  hoer.style.transform = ''; hoer.style.opacity = '';
+  if (!wisch) return;
+  const dx = wisch.dx, quer = wisch.quer;
+  wisch = null;
+  if (quer) klickSperre = Date.now() + 400;       // der Wisch darf nicht als Tipp auf eine Note enden
+  if (Math.abs(dx) < WISCH_WEITE) return;
+  if (dx < 0) ueberspringen(); else zurueck();
+};
+hoer.addEventListener('touchend', wischEnde, { passive: true });
+hoer.addEventListener('touchcancel', () => { wisch = null; hoer.style.transform = ''; hoer.style.opacity = ''; }, { passive: true });
+hoer.addEventListener('click', (e) => {
+  if (Date.now() < klickSperre) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+addEventListener('keydown', (e) => {
+  if (S.sicht !== 'hoeren' || document.querySelector('dialog[open]') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') ueberspringen();
+  if (e.key === 'ArrowLeft') zurueck();
+});
+
 /* ---------- Detail ---------- */
+
+function auftritte(a) {
+  const ai = S.data.acts.indexOf(a);
+  const l = S.data.shows.filter((s) => s.a === ai && !s.tbd);
+  if (!l.length) return '';
+  return `<section><h3>Auftritte</h3><ul class="termine">${l.map((s) =>
+    `<li><b>${tagName(s.d)} ${s.t.slice(11, 16)}${s.e ? '–' + s.e.slice(11, 16) : ''}</b>
+      ${esc(s.v != null ? S.data.venues[s.v].n : 'Spielort offen')}</li>`).join('')}</ul></section>`;
+}
 
 function detail(id) {
   const a = actVon(id);
@@ -254,6 +399,7 @@ function detail(id) {
     </div>
     ${hin ? `<section><h3>Vorjahr</h3><p class="klein">${esc(hin.text)}. Bewertet wird 2027 neu.</p></section>` : ''}
     <section><h3>Meine Erwartung</h3><div class="noten">${notenKnoepfe(a.id)}</div></section>
+    ${auftritte(a)}
     ${team.config ? `<section><h3>Team</h3><p class="klein d-team">${teamText(a)}</p></section>` : ''}
     <section><h3>Notiz <span class="etikett">privat</span></h3>
       <textarea id="d-notiz" placeholder="Warum hin? Wer kommt mit?">${esc(mine.note[a.id] || '')}</textarea></section>
@@ -341,7 +487,7 @@ document.addEventListener('click', (e) => {
   const si = t.closest('button[data-sicht]');       // body traegt data-sicht auch
   if (si) {
     S.sicht = si.dataset.sicht;
-    if (S.sicht === 'hoeren') playerZu();
+    if (S.sicht !== 'liste') playerZu();
     zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
@@ -350,8 +496,14 @@ document.addEventListener('click', (e) => {
     $('#hoer-platz').innerHTML = playerHtml(spotifyEmbed(actVon(S.dran).sp));
     return;
   }
+  const za = t.closest('[data-zeitact]');
+  if (za) { detail(za.dataset.zeitact); return; }
+  const tg = t.closest('[data-tag]');
+  if (tg) { S.tag = tg.dataset.tag; zeitZeichnen(); return; }
+  const bs = t.closest('[data-bis]');
+  if (bs) { S.bis = +bs.dataset.bis; zeitZeichnen(); return; }
   const spaeter = t.closest('[data-spaeter]');
-  if (spaeter) { S.spaeter.add(+spaeter.dataset.spaeter); hoerenZeichnen(); scrollTo({ top: 0, behavior: 'instant' }); return; }
+  if (spaeter) { ueberspringen(); return; }
   const mehr = t.closest('[data-mehr]');
   if (mehr) { detail(mehr.dataset.mehr); return; }
   const sp = t.closest('[data-spiel]');
@@ -374,6 +526,8 @@ $('#player-zu').addEventListener('click', playerZu);
 // "Mehr zum Act" aus dem Durchhören: wurde dort bewertet, geht es danach weiter.
 $('#detail').addEventListener('close', () => {
   if (S.sicht === 'hoeren' && S.dran != null && mine.rate[S.dran]) { hoerenZeichnen(); $('#tab-offen').textContent = zaehlen(S.data, mine).offen || ''; }
+  // Eine neue Note aendert, was in der Leiste steht und wo - die Stelle bleibt.
+  if (S.sicht === 'zeit') { const y = scrollY; zeitZeichnen(); scrollTo({ top: y, behavior: 'instant' }); }
 });
 
 let notizZeit = null;
@@ -474,7 +628,7 @@ async function abgleich(laut, schreiben = false) {
 async function laden() {
   let frisch = null;
   try {
-    const res = await fetch('data/lineup.json', { cache: 'no-cache' });
+    const res = await fetch(PROBE ? '../2026/data/lineup.json' : 'data/lineup.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const d = await res.json();
     if (!Array.isArray(d.acts) || !d.acts.length || !Array.isArray(d.shows)) throw new Error('Datei unvollständig');
@@ -491,6 +645,10 @@ async function laden() {
   const h = $('#hinweis');
   h.hidden = !!frisch && navigator.onLine !== false;
   if (!h.hidden) h.textContent = `Kein Netz. Angezeigt wird der gespeicherte Stand vom ${new Date(S.data.generated_at).toLocaleString('de-DE')}.`;
+  if (PROBE) {
+    h.hidden = false;
+    h.textContent = 'Probe mit dem Programm 2026. Die Noten hier sind eine Kopie deiner Noten 2026 und reine Testdaten: Sie ändern weder das Archiv noch 2027.';
+  }
   zeichnen();
 }
 

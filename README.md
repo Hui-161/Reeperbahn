@@ -318,8 +318,14 @@ anhoeren und vorbewerten. Liegt in `web/2027/` als ES-Module ohne Build-Schritt
 (`js/kern.js` rechnet, `js/speicher.js` speichert unter `rbf27.`, `js/team.js`
 gleicht ab, `js/app.js` zeichnet). Grundlage sind `ERKENNTNISSE.md` und
 `DATENVERTRAG.md`. Die Hauptseite zeigt weiter 2026, das Archiv liegt
-eingefroren unter `/2026/`. Tests: `node tests27/test_kern.mjs` und
-`python3 tests27/test_e2e.py`.
+eingefroren unter `/2026/`. Tests: `node tests27/test_kern.mjs`,
+`node tests27/test_zeit.mjs` und `python3 tests27/test_e2e.py`.
+
+Die App oeffnet mit dem **Durchhoeren** (ein Act, eine Note, weiter; wischen
+nach links und rechts blaettert). Die **Zeitleiste** (`js/zeit.js`) erscheint,
+sobald ein Auftritt eine Uhrzeit hat. Bis dahin laesst sie sich mit
+`/2027/?probe=2026` am Programm 2026 ausprobieren - mit einer Kopie der
+eigenen Noten von damals in einem eigenen Speicher (`rbf27probe.`), ohne Team.
 
 ## Archiv-Modus (nach dem Festival)
 

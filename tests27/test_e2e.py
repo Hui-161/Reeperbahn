@@ -46,11 +46,12 @@ with sync_playwright() as p:
     b = p.chromium.launch(**launch)
 
     # --- Durchhören: der kurze Weg. App auf, eine Note tippen, nächster Act. ---
-    ctx, pg = neu(b)
+    ctx, pg = neu(b, has_touch=True)
     start(pg)
     h = lambda: pg.inner_text("#hoeren h2").strip()
     check("Die App öffnet mit dem ersten unbewerteten Act, ohne Liste davor",
           h() == A["n"] and pg.locator("#liste").is_hidden() and pg.locator("#q").is_hidden())
+    check("Ohne Spielzeiten gibt es keinen Reiter „Zeitleiste“", pg.locator("#tab-zeit").is_hidden())
     check("Der Reiter zählt die Offenen", pg.inner_text("#tab-offen") == str(N) and pg.inner_text("#tab-alle") == str(N))
     check("Vor dem ersten Anspielen geht nichts zu Spotify", pg.locator("#hoeren iframe").count() == 0
           and pg.locator("[data-hoerspiel]").is_visible())
@@ -71,6 +72,24 @@ with sync_playwright() as p:
     pg.click("[data-spaeter]"); pg.wait_for_timeout(200)
     check("„Später“ stellt zurück, ohne zu bewerten", h() == B["n"]
           and pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
+    # Wischen: links weiter, rechts zurück - und es bewertet nie.
+    WISCH = """(dx) => { const h = document.querySelector('#hoeren'), r = h.getBoundingClientRect();
+      const t = (x, y) => new Touch({ identifier: 1, target: h, clientX: x, clientY: y });
+      const x0 = r.left + r.width / 2, y0 = r.top + 120, n = 6;
+      h.dispatchEvent(new TouchEvent('touchstart', { touches: [t(x0, y0)], bubbles: true }));
+      for (let i = 1; i <= n; i++) h.dispatchEvent(new TouchEvent('touchmove', { touches: [t(x0 + dx * i / n, y0 + 2)], bubbles: true }));
+      h.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t(x0 + dx, y0 + 2)], bubbles: true })); }"""
+    pg.evaluate(WISCH, -140); pg.wait_for_timeout(200)
+    check("Wisch nach links: der nächste Act, ohne Note", h() == acts[2]["n"]
+          and pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
+    pg.evaluate(WISCH, 140); pg.wait_for_timeout(200)
+    check("Wisch nach rechts: zurück zum vorigen", h() == B["n"])
+    pg.evaluate(WISCH, 30); pg.wait_for_timeout(200)
+    check("Ein kurzer Wisch tut nichts", h() == B["n"])
+    pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(150)
+    weiter_per_taste = h() == acts[2]["n"]
+    pg.keyboard.press("ArrowLeft"); pg.wait_for_timeout(150)
+    check("Pfeiltasten tun dasselbe", weiter_per_taste and h() == B["n"])
     pg.click("#hoeren [data-fav]"); pg.wait_for_timeout(150)
     check("Favorit im Durchhören hält den Player nicht an",
           pg.get_attribute("#hoeren [data-fav]", "aria-pressed") == "true" and pg.locator("#hoeren iframe").count() == 1
@@ -82,6 +101,14 @@ with sync_playwright() as p:
     for _ in range(N + 2):
         if pg.locator('#hoeren [data-r="3"]').count() == 0: break
         pg.click('#hoeren [data-r="3"]'); pg.wait_for_timeout(120)
+    # Zurück zu einem schon Bewerteten: er steht da mit seiner Note und lässt sich ändern.
+    pg.evaluate(WISCH, 140); pg.wait_for_timeout(600)      # nach einem Wisch sind Tipps 400 ms gesperrt
+    letzter = pg.get_attribute("#hoeren", "data-id")
+    check("Zurückwischen zeigt den eben bewerteten Act mit seiner Note",
+          pg.get_attribute('#hoeren [data-r="3"]', "aria-pressed") == "true")
+    pg.click('#hoeren [data-r="1"]'); pg.wait_for_timeout(200)
+    check("Dort lässt sich die Note ändern", pg.evaluate(
+        "() => JSON.parse(localStorage.getItem('rbf27.rate'))")[letzter] == 1)
     check("Sind alle bewertet, steht das da - auch der zurückgestellte Act kam dran",
           f"Alle {N} angekündigten Acts sind bewertet" in pg.inner_text("#hoeren")
           and len(pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))")) == N)
@@ -207,6 +234,69 @@ with sync_playwright() as p:
     check("Der Hinweis ist keine Note: der Act gilt als offen", wk.locator(".note").count() == 0
           and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None)
     check("Andere Acts tragen keinen Hinweis", pg.locator("#liste .act-alt").count() == 1)
+    ctx.close()
+
+    # --- Zeitleiste, geprobt am Programm 2026 (?probe=2026) ---
+    # 2027 hat noch keine Spielzeiten. Die Probe lädt das Programm 2026 und
+    # kopiert die eigenen Noten von damals in einen eigenen Speicher.
+    alt = json.loads(urllib.request.urlopen(BASE + "/2026/data/lineup.json").read())
+    TAG = alt["days"][1]
+    am_tag = [s_ for s_ in alt["shows"] if s_["d"] == TAG and not s_["tbd"]]
+    ids = []
+    for s_ in am_tag:
+        i = alt["acts"][s_["a"]]["id"]
+        if i not in ids: ids.append(i)
+    noten = {str(i): [1, 2, 2.5, 3, 4][n % 5] for n, i in enumerate(ids[:40])}
+    erwartet = sum(1 for s_ in am_tag if int(noten.get(str(alt["acts"][s_["a"]]["id"]), 9)) <= 3)
+    ctx, pg = neu(b)
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("(n) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n)); }", noten)
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("#hoeren h2")
+    check("Die Probe sagt, dass sie eine ist", "Probe mit dem Programm 2026" in pg.inner_text("#hinweis"))
+    check("Sie beginnt mit den Noten 2026 in einem eigenen Speicher - rbf27 bleibt leer",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27probe.rate'))") == noten
+          and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None)
+    pg.click("#tab-zeit"); pg.wait_for_selector("#zeit-tage .chip")
+    pg.click(f'[data-tag="{TAG}"]'); pg.wait_for_selector(".zeit-act")
+    check("Die Leiste zeigt genau die Auftritte mit Note bis 3", pg.locator(".zeit-act").count() == erwartet,
+          f'{pg.locator(".zeit-act").count()} gegen {erwartet}')
+    masse = pg.evaluate("""() => [...document.querySelectorAll('.zeit-act')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { d: +e.dataset.dauer, h: Math.round(r.height), l: r.left, t: r.top, r: r.right, b: r.bottom }; })""")
+    check("Die Höhe ist die echte Spielzeit: verschiedene Längen, verschiedene Höhen",
+          len({m["h"] for m in masse}) >= 3 and all(abs(m["h"] - max(20, m["d"] * 1.3 - 2)) <= 1.5 for m in masse),
+          str(sorted({(m["d"], m["h"]) for m in masse})[:5]))
+    kreuz = sum(1 for i, x in enumerate(masse) for y in masse[i + 1:]
+                if x["l"] < y["r"] - 1 and y["l"] < x["r"] - 1 and x["t"] < y["b"] - 1 and y["t"] < x["b"] - 1)
+    check("Kein Kasten liegt über einem anderen", kreuz == 0, f"{kreuz} Überdeckungen")
+    check("Kurze Sets zeigen wenigstens den Namen", pg.evaluate("""() => [...document.querySelectorAll('.zeit-act')]
+      .every((e) => e.querySelector('.zeit-name').getBoundingClientRect().height >= 12
+        && e.querySelector('.zeit-name').getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 1)"""))
+    check("Kompakt: Tage und „Noten bis“ stehen in einer Zeile, drei Spuren passen ohne Scrollen ins Bild",
+          pg.evaluate("""() => { const a = document.querySelector('#zeit-tage').getBoundingClientRect(),
+            b = document.querySelector('#zeit-bis').getBoundingClientRect();
+            const dritte = [...document.querySelectorAll('.zeit-act')].map(e => e.getBoundingClientRect())
+              .filter(r => r.left > 36 + 2 * 90).sort((x, y) => x.left - y.left)[0];
+            return Math.abs(a.top - b.top) < 4 && (!dritte || dritte.right <= innerWidth); }"""))
+    check("Die Seite selbst läuft nicht seitlich über - nur das Feld scrollt",
+          pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+    erster = pg.locator(".zeit-act").first
+    wer = erster.get_attribute("data-zeitact")
+    erster.click(); pg.wait_for_selector("#detail[open]")
+    check("Ein Kasten öffnet den Act mit seinen Auftritten", pg.locator("#detail .termine li").count() >= 1)
+    pg.click('#detail [data-r="5"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(250)
+    check("Eine schlechtere Note nimmt den Act aus der Leiste",
+          pg.locator(f'.zeit-act[data-zeitact="{wer}"]').count() == 0)
+    pg.click('[data-bis="5"]'); pg.wait_for_timeout(200)
+    check("„Noten bis 5“ holt ihn zurück", pg.locator(f'.zeit-act[data-zeitact="{wer}"]').count() >= 1)
+    pg.click(f'[data-tag="{alt["days"][0]}"]'); pg.wait_for_timeout(200)
+    check("Ein Tag ohne eigene Noten erklärt die leere Leiste",
+          pg.locator(".zeit-act").count() == 0 and "steht noch nichts" in pg.inner_text("#zeit-feld")
+          or pg.locator(".zeit-act").count() > 0)
+    check("Die Probe schreibt nichts ins Team und nichts nach rbf27 oder rbf26",
+          not pg.puts and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf26.rate'))") == noten)
+    check("Keine JS-Fehler, keine CSP-Verletzung in der Zeitleiste", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
     ctx.close()
 
     # --- Team: aus 2026 übernommen, eigenes Dokument je Jahr, fremde Noten verdeckt ---

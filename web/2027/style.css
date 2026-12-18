@@ -197,9 +197,11 @@ body.hat-player .toast { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
 body { padding-bottom: calc(env(safe-area-inset-bottom) + 3.6rem); }
 body[data-sicht="hoeren"] #q, body[data-sicht="hoeren"] .chips,
 body[data-sicht="hoeren"] #liste, body[data-sicht="hoeren"] #lage,
-body[data-sicht="liste"] #hoeren { display: none; }
+body[data-sicht="liste"] #hoeren, body[data-sicht="zeit"] #hoeren,
+body[data-sicht="zeit"] #q, body[data-sicht="zeit"] .top .chips, body[data-sicht="zeit"] #liste,
+body[data-sicht="zeit"] #lage, body:not([data-sicht="zeit"]) #zeit { display: none; }
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; display: grid; grid-template-columns: 1fr 1fr;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   background: var(--bg-top); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
@@ -244,3 +246,58 @@ body.hat-player .toast { bottom: calc(14rem + env(safe-area-inset-bottom)); }
 }
 .hoeren .noten button { min-height: 64px; }
 .mitte { justify-content: center; }
+
+/* ---------- Zeitleiste ---------- */
+.zeit { display: flex; flex-direction: column; gap: .5rem; }
+.zeit .chips { align-items: center; }
+.zeit-feld { overflow-x: auto; padding-bottom: .5rem; }
+.zeit-flaeche { position: relative; min-width: 100%; }
+.zeit-stunde {
+  position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--linie);
+  font-size: .72rem; line-height: 1; color: var(--tinte-blass); font-variant-numeric: tabular-nums;
+  padding-top: .2rem;
+}
+.zeit-act {
+  position: absolute; overflow: hidden; display: flex; flex-direction: column; align-items: start; gap: .05rem;
+  padding: .2rem .35rem; text-align: left; background: var(--flaeche); border: 1px solid var(--linie);
+  border-left: 4px solid var(--tinte-blass); border-radius: 8px; cursor: pointer; font-size: .72rem; line-height: 1.25;
+}
+.zeit-act.hat-1 { border-left-color: var(--r1); } .zeit-act.hat-2 { border-left-color: var(--r2); }
+.zeit-act.hat-3 { border-left-color: var(--r3); } .zeit-act.hat-4 { border-left-color: var(--r4); }
+.zeit-act.hat-5 { border-left-color: var(--r5); }
+.zeit-name { font-weight: 700; font-size: .8rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zeit-wann { color: var(--tinte-weich); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.zeit-wann .note { min-width: 1rem; height: 1rem; font-size: .64rem; margin-left: .25rem; }
+.zeit-ort { color: var(--tinte-blass); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ein Set von 15 Minuten ist 26 Pixel hoch: dort zaehlt nur der Name. */
+.zeit-act.kurz { padding-block: 0; justify-content: center; }
+.zeit-act.kurz .zeit-wann, .zeit-act.kurz .zeit-ort { display: none; }
+.zeit-jetzt { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--r5); z-index: 2; }
+.termine { margin: 0; padding: 0; list-style: none; font-size: .88rem; display: grid; gap: .2rem; }
+.termine b { font-variant-numeric: tabular-nums; margin-right: .4rem; }
+
+/* Wischen im Durchhören: senkrecht scrollt der Browser, waagerecht gehoert der Geste. */
+.hoeren { touch-action: pan-y pinch-zoom; }
+.mitte-text { text-align: center; color: var(--tinte-blass); }
+.tabs button { font-size: .88rem; }
+/* Die Note sitzt in der Ecke des Kastens: neben der Uhrzeit wurde "1,5" abgeschnitten. */
+.zeit-act .note { position: absolute; top: .2rem; right: .25rem; margin: 0; }
+.zeit-act:not(.kurz) .zeit-name { padding-right: 1.7rem; }
+.zeit-act.kurz .zeit-name { padding-right: 1.7rem; }
+.zeit-act.kurz .note { top: 50%; transform: translateY(-50%); }
+
+/* ---------- Zeitleiste, kompakt ---------- */
+.zeit { gap: .35rem; }
+.zeit-kopf { display: flex; justify-content: space-between; gap: .5rem; }
+.zeit-kopf .chips { gap: .2rem; }
+.zeit-kopf .chip { min-height: 32px; min-width: 32px; padding: 0 .55rem; font-size: .8rem; }
+#zeit-bis .chip { padding: 0; }
+.zeit-stunde { font-size: .66rem; padding-top: .1rem; }
+.zeit-act { padding: .1rem .3rem; gap: 0; border-radius: 6px; border-left-width: 3px; font-size: .68rem; line-height: 1.2; }
+.zeit-name { font-size: .76rem; line-height: 1.25; }
+.zeit-act .note { top: .12rem; right: .15rem; min-width: .95rem; height: .95rem; font-size: .6rem; padding: 0 .15rem; }
+.zeit-act:not(.kurz) .zeit-name, .zeit-act.kurz .zeit-name { padding-right: 1.5rem; }
+.zeit-act.kurz .zeit-ort { display: none; }
+/* Hohe Kaesten haben Platz: dort darf der Name in eine zweite Zeile. */
+.zeit-act.hoch .zeit-name { white-space: normal; max-height: 2.5em; overflow-wrap: anywhere; }
+.tabs button { white-space: nowrap; font-size: .82rem; }

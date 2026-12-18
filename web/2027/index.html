@@ -38,11 +38,19 @@
        Unbewertete gibt. -->
   <section id="hoeren" class="hoeren" aria-label="Durchhören"><p class="leer">Lade Programm …</p></section>
   <div id="liste" class="liste"></div>
+  <section id="zeit" class="zeit" aria-label="Zeitleiste">
+    <div class="zeit-kopf" title="Links steht, was du am besten bewertet hast. Die Höhe ist die echte Spielzeit.">
+      <nav class="chips" id="zeit-tage" aria-label="Festivaltag"></nav>
+      <nav class="chips" id="zeit-bis" aria-label="Noten bis"></nav>
+    </div>
+    <div id="zeit-feld" class="zeit-feld"></div>
+  </section>
 </main>
 
 <nav class="tabs" aria-label="Ansicht">
   <button type="button" data-sicht="hoeren" aria-pressed="true">Durchhören <b id="tab-offen"></b></button>
   <button type="button" data-sicht="liste" aria-pressed="false">Alle Acts <b id="tab-alle"></b></button>
+  <button type="button" data-sicht="zeit" id="tab-zeit" aria-pressed="false" hidden>Zeitleiste</button>
 </nav>
 
 <dialog id="detail" class="blatt" aria-label="Act"></dialog>
