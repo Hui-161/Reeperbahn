@@ -104,7 +104,17 @@ Beide Punkte sind Vorschläge und brauchen die Zustimmung von Lars.
 Reihenfolge: erst die neue Fassung der Uhr, dann die Umstellung der Hauptseite. Eine Uhr mit Fassung 1.6.1
 zeigte nach der Umstellung das Programm 2027 mit den Noten 2026 im Speicher und schriebe in das Team 2026.
 
-## 5. Nicht geprüft
+## 5. Stand der Uhr: zurückgestellt
+
+Lars hat am 2026-12-18 entschieden, die Uhr nach hinten zu stellen. Sie wird weiter mitgedacht: Dieser
+Vertrag gilt, und jede Änderung an `lineup.json` oder am Team-Dokument wird gegen ihn geprüft. Die Arbeit im
+Repo `Pebble` beginnt erst später.
+
+Daraus folgt eine Bedingung: Solange die Uhr bei Fassung 1.6.1 steht, darf `/data/lineup.json` an der Wurzel
+nicht auf 2027 wechseln. Die App 2027 liest deshalb ihr eigenes Programm unter `/2027/data/`. Zieht die App
+2027 später an die Wurzel, bevor die Uhr so weit ist, bleibt `/data/lineup.json` beim Stand 2026 stehen.
+
+## 6. Nicht geprüft
 
 - Ob die Uhr mit einem Programm aus neun Acts ohne Uhrzeiten sinnvoll bedienbar ist. Das zeigt erst der
   Emulator.
