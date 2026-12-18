@@ -51,7 +51,8 @@ with sync_playwright() as p:
     h = lambda: pg.inner_text("#hoeren h2").strip()
     check("Die App öffnet mit dem ersten unbewerteten Act, ohne Liste davor",
           h() == A["n"] and pg.locator("#liste").is_hidden() and pg.locator("#q").is_hidden())
-    check("Ohne Spielzeiten gibt es keinen Reiter „Zeitleiste“", pg.locator("#tab-zeit").is_hidden())
+    check("Ohne Spielzeiten gibt es keine Reiter „Zeitleiste“ und „Karte“",
+          pg.locator("#tab-zeit").is_hidden() and pg.locator("#tab-karte").is_hidden())
     check("Der Reiter zählt die Offenen", pg.inner_text("#tab-offen") == str(N) and pg.inner_text("#tab-alle") == str(N))
     check("Vor dem ersten Anspielen geht nichts zu Spotify", pg.locator("#hoeren iframe").count() == 0
           and pg.locator("[data-hoerspiel]").is_visible())
@@ -293,6 +294,48 @@ with sync_playwright() as p:
     check("Ein Tag ohne eigene Noten erklärt die leere Leiste",
           pg.locator(".zeit-act").count() == 0 and "steht noch nichts" in pg.inner_text("#zeit-feld")
           or pg.locator(".zeit-act").count() > 0)
+    # --- Karte: Spielorte nach Uhrzeit und eigener Note ---
+    def fm(iso):                                   # Festivalminute, wie zeit.js sie rechnet
+        return int(iso[11:13]) * 60 + int(iso[14:16]) + (1440 if iso[:10] != TAG else 0)
+    jetzt_noten = pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27probe.rate'))")
+    ziel = next(s_ for s_ in am_tag if str(alt["acts"][s_["a"]]["id"]) in jetzt_noten and s_["e"]
+                and s_["v"] is not None and alt["venues"][s_["v"]]["lat"] and fm(s_["t"]) >= 19 * 60)
+    minute = fm(ziel["t"]) + 5
+    def zustand(v):
+        lauf = [s_ for s_ in am_tag if s_["v"] == v and fm(s_["t"]) <= minute < (fm(s_["e"]) if s_["e"] else fm(s_["t"]) + 30)]
+        noten_ = [jetzt_noten[str(alt["acts"][s_["a"]]["id"])] for s_ in lauf if str(alt["acts"][s_["a"]]["id"]) in jetzt_noten]
+        return "leer" if not lauf else (f"r{int(min(noten_))}" if noten_ else "offen")
+    pg.click("#tab-karte"); pg.wait_for_selector("#karte-tage .chip")
+    pg.click(f'#karte-tage [data-tag="{TAG}"]'); pg.wait_for_selector(".leaflet-container .ort", timeout=20000)
+    mit_ort = [i for i, v in enumerate(alt["venues"]) if v["lat"]]
+    check("Jeder Spielort mit Koordinaten hat einen Punkt", pg.locator(".ort").count() == len(mit_ort),
+          f'{pg.locator(".ort").count()} von {len(mit_ort)}')
+    pg.evaluate("""(m) => { const r = document.querySelector('#karte-regler'); r.value = m;
+      r.dispatchEvent(new Event('input', { bubbles: true })); }""", minute)
+    pg.wait_for_timeout(300)
+    check("Der Regler stellt die Uhrzeit", pg.inner_text("#karte-uhr") == f"{minute // 60 % 24:02d}:{minute % 60:02d}")
+    ist = {i: pg.get_attribute(f'.ort[data-ort="{i}"]', "class").split("ort-")[-1] for i in mit_ort}
+    falsch = {alt["venues"][i]["n"]: (ist[i], zustand(i)) for i in mit_ort if ist[i] != zustand(i)}
+    check("Jeder Punkt trägt den Zustand, den die Rechnung von Hand ergibt", not falsch, str(list(falsch.items())[:3]))
+    zp = pg.locator(f'.ort[data-ort="{ziel["v"]}"]')
+    check("Am Spielort des bewerteten Acts steht die Note als Zahl im Punkt",
+          zustand(ziel["v"]).startswith("r") and zp.inner_text().strip() != "" and zp.inner_text().strip()[0].isdigit(),
+          f'{zustand(ziel["v"])} „{zp.inner_text()}“')
+    check("Es gibt alle drei Arten: bewertet, unbewertet, gerade nichts",
+          {"offen", "leer"} <= set(ist.values()) and any(v.startswith("r") for v in ist.values()), str(sorted(set(ist.values()))))
+    zp.click(force=True); pg.wait_for_selector("#ort:not([hidden])")
+    check("Ein Tipp auf den Punkt zeigt, was dort läuft",
+          alt["venues"][ziel["v"]]["n"] in pg.inner_text("#ort h2")
+          and alt["acts"][ziel["a"]]["n"] in pg.inner_text("#ort"))
+    pg.locator("#ort [data-zeitact]").first.click(); pg.wait_for_selector("#detail[open]")
+    check("Von dort führt ein Tipp zum Act", pg.inner_text("#detail h2").strip() == alt["acts"][ziel["a"]]["n"])
+    pg.click('#detail [data-r="5"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    jetzt_noten[str(alt["acts"][ziel["a"]]["id"])] = 5
+    check("Eine neue Note färbt den Punkt sofort um",
+          zp.get_attribute("class").split("ort-")[-1] == zustand(ziel["v"]) and zustand(ziel["v"]) in ("r5", "r4", "r3", "r2", "r1"),
+          f'{zp.get_attribute("class")} gegen {zustand(ziel["v"])}')
+    check("Die Karte füllt den Bildschirm ohne seitliches Scrollen",
+          pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#karte-feld').getBoundingClientRect().height > 250"))
     check("Die Probe schreibt nichts ins Team und nichts nach rbf27 oder rbf26",
           not pg.puts and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None
           and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf26.rate'))") == noten)

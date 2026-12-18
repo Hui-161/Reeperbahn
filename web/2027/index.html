@@ -45,12 +45,23 @@
     </div>
     <div id="zeit-feld" class="zeit-feld"></div>
   </section>
+  <section id="karte" class="karte" aria-label="Karte">
+    <div class="zeit-kopf">
+      <nav class="chips" id="karte-tage" aria-label="Festivaltag"></nav>
+      <b id="karte-uhr" class="karte-uhr">—</b>
+    </div>
+    <input type="range" id="karte-regler" step="5" aria-label="Uhrzeit auf der Karte">
+    <div id="karte-feld" class="karte-feld"></div>
+    <p class="klein">Die Zahl ist deine beste Note für das, was dort gerade läuft. Punkt: läuft, aber unbewertet. Grau: gerade nichts.</p>
+    <div id="ort" class="ort-blatt" hidden></div>
+  </section>
 </main>
 
 <nav class="tabs" aria-label="Ansicht">
   <button type="button" data-sicht="hoeren" aria-pressed="true">Durchhören <b id="tab-offen"></b></button>
   <button type="button" data-sicht="liste" aria-pressed="false">Alle Acts <b id="tab-alle"></b></button>
   <button type="button" data-sicht="zeit" id="tab-zeit" aria-pressed="false" hidden>Zeitleiste</button>
+  <button type="button" data-sicht="karte" id="tab-karte" aria-pressed="false" hidden>Karte</button>
 </nav>
 
 <dialog id="detail" class="blatt" aria-label="Act"></dialog>

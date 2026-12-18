@@ -21,6 +21,17 @@ export const uhr = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, '0'
 /* Die Auftritte eines Tages, die zur eigenen Auswahl gehoeren: Note bis
    `bis` (ueber den Eimer, 1,5 zaehlt zur 1) oder Favorit. Unbewertete ohne
    Herz bleiben draussen - die Leiste soll zeigen, was man will. */
+/* Beginn und Ende eines Auftritts in Festivalminuten. Ohne Endzeit gilt der
+   Ersatzwert, und das wird gesagt. null, wenn es keine Uhrzeit gibt. */
+export function spielzeit(sh, tag) {
+  if (sh.tbd) return null;
+  const start = festMinute(sh.t, tag);
+  if (start == null) return null;
+  const e = festMinute(sh.e, tag);
+  const echt = e != null && e > start;
+  return { start, ende: echt ? e : start + OHNE_ENDE_MIN, geschaetzt: !echt };
+}
+
 export function auswahl(data, tag, mine, bis = 3) {
   const out = [];
   for (const sh of data.shows) {
@@ -29,11 +40,8 @@ export function auswahl(data, tag, mine, bis = 3) {
     const note = +mine.rate[act.id] || 0;
     const fav = mine.fav.has(act.id);
     if (!(note && eimer(note) <= bis) && !fav) continue;
-    const start = festMinute(sh.t, tag);
-    if (start == null) continue;
-    const e = festMinute(sh.e, tag);
-    out.push({ sh, act, note, fav, start, ende: e != null && e > start ? e : start + OHNE_ENDE_MIN,
-               geschaetzt: !(e != null && e > start) });
+    const z = spielzeit(sh, tag);
+    if (z) out.push({ sh, act, note, fav, ...z });
   }
   return out;
 }

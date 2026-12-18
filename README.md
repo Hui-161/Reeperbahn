@@ -323,7 +323,8 @@ eingefroren unter `/2026/`. Tests: `node tests27/test_kern.mjs`,
 
 Die App oeffnet mit dem **Durchhoeren** (ein Act, eine Note, weiter; wischen
 nach links und rechts blaettert). Die **Zeitleiste** (`js/zeit.js`) erscheint,
-sobald ein Auftritt eine Uhrzeit hat. Bis dahin laesst sie sich mit
+sobald ein Auftritt eine Uhrzeit hat, ebenso die **Karte** (`js/ort.js`):
+Spielorte nach Uhrzeit und eigener Note, mit Regler durch den Abend. Bis dahin lassen sich beide mit
 `/2027/?probe=2026` am Programm 2026 ausprobieren - mit einer Kopie der
 eigenen Noten von damals in einem eigenen Speicher (`rbf27probe.`), ohne Team.
 

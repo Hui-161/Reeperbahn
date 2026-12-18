@@ -4,6 +4,7 @@ import { NOTEN, eimer, notenText, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAc
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
 import { leiste, uhr, jetzt } from './zeit.js';
+import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 
 const $ = (s) => document.querySelector(s);
@@ -11,6 +12,7 @@ const S = { data: null, filter: 'alle', q: '', spielt: null,
             sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
             dran: null,             // der Act, der im Durchhoeren gerade dran ist
             tag: null, bis: 3,      // Zeitleiste: Festivaltag und "Noten bis"
+            min: null,              // Karte: gewaehlte Uhrzeit in Festivalminuten; null = jetzt bzw. 21 Uhr
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
             verlauf: [], zurueck: null,   // Durchhoeren: woher man kam, und der Act, zu dem man zurueckging
             spotifyAn: false };     // nach dem ersten Anspielen laedt der Player von selbst
@@ -121,8 +123,11 @@ function zeichnen() {
   $('#tab-alle').textContent = z.alle;
   // Die Zeitleiste gibt es erst, wenn mindestens ein Auftritt eine Uhrzeit hat.
   $('#tab-zeit').hidden = !S.data.shows.some((s) => !s.tbd);
+  // Die Karte braucht Uhrzeiten UND Spielorte mit Koordinaten.
+  $('#tab-karte').hidden = $('#tab-zeit').hidden || !S.data.venues.some((v) => v.lat != null);
   if (S.sicht === 'hoeren') hoerenZeichnen();
   if (S.sicht === 'zeit') zeitZeichnen();
+  if (S.sicht === 'karte') karteZeichnen();
   const namen = { alle: `Alle (${z.alle})`, offen: `Noch offen (${z.offen})` };
   for (const c of document.querySelectorAll('[data-filter]')) {
     c.setAttribute('aria-pressed', String(c.dataset.filter === S.filter));
@@ -316,6 +321,108 @@ function zeitZeichnen() {
   feld.append(flaeche);
 }
 
+/* ---------- Karte ----------
+   Die Spielorte, eingefaerbt nach dem, was dort zur gewaehlten Uhrzeit laeuft
+   und wie man es bewertet hat: die Zahl im Punkt ist die beste eigene Note.
+   Der Regler faehrt durch den Abend. Gerechnet wird in ort.js. Leaflet wird
+   erst beim ersten Oeffnen geladen - wer nur durchhoert, laedt es nie. */
+let karte_ = null, punkte = new Map(), leafletLaedt = null;
+
+function leaflet() {
+  if (window.L) return Promise.resolve();
+  if (!leafletLaedt) {
+    leafletLaedt = new Promise((ja, nein) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css';
+      const js = document.createElement('script');
+      js.src = 'vendor/leaflet/leaflet.js'; js.onload = ja; js.onerror = () => { leafletLaedt = null; nein(); };
+      document.head.append(css, js);
+    });
+  }
+  return leafletLaedt;
+}
+
+function tagWahl(ziel) {
+  const tage = S.data.days, nun = jetzt(tage);
+  if (!S.tag || !tage.includes(S.tag)) S.tag = nun ? nun.tag : tage[0];
+  $(ziel).innerHTML = tage.map((t) =>
+    `<button type="button" class="chip" data-tag="${t}" title="${tagName(t)}" aria-label="${tagName(t)}"
+      aria-pressed="${t === S.tag}">${tagName(t).slice(0, 2)}</button>`).join('');
+  return nun;
+}
+
+async function karteZeichnen() {
+  const nun = tagWahl('#karte-tage');
+  const sp = spanne(S.data, S.tag);
+  const regler = $('#karte-regler');
+  regler.disabled = !sp;
+  if (!sp) { $('#karte-uhr').textContent = '—'; return; }
+  // Vorgabe: jetzt, wenn der Abend laeuft, sonst 21 Uhr - dann ist am meisten los.
+  let min = S.min != null ? S.min : (nun && nun.tag === S.tag ? nun.min : 21 * 60);
+  min = Math.max(sp.t0, Math.min(sp.t1 - 5, min));
+  regler.min = sp.t0; regler.max = sp.t1 - 5; regler.value = min;
+  $('#karte-uhr').textContent = uhr(min);
+  try { await leaflet(); } catch (e) { $('#karte-feld').textContent = 'Die Karte konnte nicht geladen werden.'; return; }
+  if (S.sicht !== 'karte') return;
+  const mitOrt = S.data.venues.map((v, i) => [v, i]).filter(([v]) => v.lat != null);
+  // Die Karte nimmt, was bis zu den Reitern bleibt - gemessen, weil darueber ein Hinweis stehen kann.
+  const feldEl = $('#karte-feld');
+  feldEl.style.height = `${Math.max(260, innerHeight - (feldEl.getBoundingClientRect().top + scrollY) - 120)}px`;
+  if (!karte_) {
+    karte_ = window.L.map('karte-feld', { zoomControl: false, attributionControl: true });
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(karte_);
+    // Der Ausschnitt richtet sich nach dem Kern: ein einzelnes Haus weit draussen
+    // (2026 die Elbphilharmonie) drueckte sonst den Kiez auf Daumennagelgroesse.
+    const mittel = (f) => { const w = mitOrt.map(([v]) => f(v)).sort((x, y) => x - y); return w[Math.floor(w.length / 2)]; };
+    const mLat = mittel((v) => v.lat), mLng = mittel((v) => v.lng);
+    const nah = [...mitOrt].sort((x, y) => Math.hypot(x[0].lat - mLat, (x[0].lng - mLng) * .6) - Math.hypot(y[0].lat - mLat, (y[0].lng - mLng) * .6))
+      .slice(0, Math.max(1, Math.ceil(mitOrt.length * .85)));
+    karte_.fitBounds(nah.map(([v]) => [v.lat, v.lng]), { padding: [24, 24] });
+    for (const [v, i] of mitOrt) {
+      const m = window.L.marker([v.lat, v.lng], { icon: window.L.divIcon({ className: '', html: '', iconSize: [28, 28] }),
+                                                  title: v.n, keyboard: true }).addTo(karte_);
+      m.on('click', () => ortOeffnen(i));
+      punkte.set(i, m);
+    }
+  }
+  karte_.invalidateSize();
+  const L = ortsLage(S.data, S.tag, min, mine);
+  for (const [i, m] of punkte) {
+    const o = L.get(i) || { zustand: 'leer', beste: 0 };
+    // Die Zahl steht im Punkt: Farbe allein ist fuer Farbfehlsichtige keine Information.
+    m.setIcon(window.L.divIcon({ className: '', iconSize: [28, 28],
+      html: `<span class="ort ort-${o.zustand}" data-ort="${i}">${o.beste ? notenText(o.beste) : (o.zustand === 'offen' ? '·' : '')}</span>` }));
+    m.setZIndexOffset(o.zustand === 'leer' ? 0 : (o.beste ? 2000 - o.beste * 100 : 500));
+  }
+  if (offenerOrt != null) ortOeffnen(offenerOrt, true);
+}
+
+/* Was an einem Spielort laeuft und danach kommt - als Blatt von unten, wie
+   das Detail. Ein Tipp auf einen Act fuehrt zu ihm. */
+let offenerOrt = null;
+function ortOeffnen(i, still = false) {
+  const v = S.data.venues[i];
+  const min = +$('#karte-regler').value;
+  const o = ortsLage(S.data, S.tag, min, mine).get(i) || { laeuft: [], danach: [] };
+  const zeile = (e) => `<li><button type="button" data-zeitact="${e.act.id}">
+    <b>${uhr(e.start)}–${uhr(e.ende)}</b> ${esc(e.act.n)}${marke(e.note)}${e.fav ? '<span class="herz-fremd">♥</span>' : ''}</button></li>`;
+  const k = $('#ort');
+  offenerOrt = i;
+  k.innerHTML = `<div class="blatt-kopf"><div><h2>${esc(v.n)}</h2>
+      <p class="klein">${[v.cap ? v.cap + ' Plätze' : '', v.addr].filter(Boolean).map(esc).join(' · ')}</p></div>
+      <button class="icon-btn" data-ortzu aria-label="Schließen">✕</button></div>
+    <section><h3>Um ${uhr(min)}</h3>${o.laeuft.length ? `<ul class="termine">${o.laeuft.map(zeile).join('')}</ul>`
+      : '<p class="klein">Gerade nichts.</p>'}</section>
+    ${o.danach.length ? `<section><h3>Danach</h3><ul class="termine">${o.danach.slice(0, 4).map(zeile).join('')}</ul></section>` : ''}`;
+  k.hidden = false;
+  if (!still) {
+    k.scrollTop = 0;
+    // Der getippte Punkt soll nicht unter dem Blatt liegen.
+    if (karte_ && v.lat != null) karte_.panInside([v.lat, v.lng], { paddingTopLeft: [30, 30], paddingBottomRight: [30, k.offsetHeight + 20] });
+  }
+}
+
 /* Zum naechsten, ohne zu bewerten - und zurueck zum vorigen. Beides auch
    per Wisch und per Pfeiltaste. */
 function ueberspringen() {
@@ -488,6 +595,7 @@ document.addEventListener('click', (e) => {
   if (si) {
     S.sicht = si.dataset.sicht;
     if (S.sicht !== 'liste') playerZu();
+    if (S.sicht !== 'karte') { $('#ort').hidden = true; offenerOrt = null; }
     zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
@@ -499,7 +607,8 @@ document.addEventListener('click', (e) => {
   const za = t.closest('[data-zeitact]');
   if (za) { detail(za.dataset.zeitact); return; }
   const tg = t.closest('[data-tag]');
-  if (tg) { S.tag = tg.dataset.tag; zeitZeichnen(); return; }
+  if (tg) { S.tag = tg.dataset.tag; S.min = null; if (S.sicht === 'karte') karteZeichnen(); else zeitZeichnen(); return; }
+  if (t.closest('[data-ortzu]')) { $('#ort').hidden = true; offenerOrt = null; return; }
   const bs = t.closest('[data-bis]');
   if (bs) { S.bis = +bs.dataset.bis; zeitZeichnen(); return; }
   const spaeter = t.closest('[data-spaeter]');
@@ -516,6 +625,8 @@ document.addEventListener('click', (e) => {
   if (k) detail(k.dataset.id);
 });
 
+$('#karte-regler').addEventListener('input', (e) => { S.min = +e.target.value; karteZeichnen(); });
+
 let qZeit = null;
 $('#q').addEventListener('input', () => {
   clearTimeout(qZeit);
@@ -528,6 +639,7 @@ $('#detail').addEventListener('close', () => {
   if (S.sicht === 'hoeren' && S.dran != null && mine.rate[S.dran]) { hoerenZeichnen(); $('#tab-offen').textContent = zaehlen(S.data, mine).offen || ''; }
   // Eine neue Note aendert, was in der Leiste steht und wo - die Stelle bleibt.
   if (S.sicht === 'zeit') { const y = scrollY; zeitZeichnen(); scrollTo({ top: y, behavior: 'instant' }); }
+  if (S.sicht === 'karte') karteZeichnen();
 });
 
 let notizZeit = null;
