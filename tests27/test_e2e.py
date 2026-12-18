@@ -32,19 +32,78 @@ def neu(b, breite=390, **kw):
     pg.on("request", lambda r: pg.puts.append(r.url) if r.method == "PUT" else None)
     return ctx, pg
 
+def start(pg):
+    pg.goto(APP, wait_until="load"); pg.wait_for_selector("#hoeren h2, #hoeren .leer b", timeout=20000)
+
 def offen(pg):
-    pg.goto(APP, wait_until="load"); pg.wait_for_selector(".act", timeout=20000)
+    """Die Liste aller Acts. Der Start ist das Durchhören - hierher fuehrt ein Tipp auf den Reiter."""
+    start(pg)
+    pg.click('.tabs [data-sicht="liste"]'); pg.wait_for_selector(".act", timeout=20000)
 
 with sync_playwright() as p:
     launch = {"args": ["--no-sandbox"]}
     if os.environ.get("PW_CHROMIUM"): launch["executable_path"] = os.environ["PW_CHROMIUM"]
     b = p.chromium.launch(**launch)
 
+    # --- Durchhören: der kurze Weg. App auf, eine Note tippen, nächster Act. ---
+    ctx, pg = neu(b)
+    start(pg)
+    h = lambda: pg.inner_text("#hoeren h2").strip()
+    check("Die App öffnet mit dem ersten unbewerteten Act, ohne Liste davor",
+          h() == A["n"] and pg.locator("#liste").is_hidden() and pg.locator("#q").is_hidden())
+    check("Der Reiter zählt die Offenen", pg.inner_text("#tab-offen") == str(N) and pg.inner_text("#tab-alle") == str(N))
+    check("Vor dem ersten Anspielen geht nichts zu Spotify", pg.locator("#hoeren iframe").count() == 0
+          and pg.locator("[data-hoerspiel]").is_visible())
+    pg.click("[data-hoerspiel]"); pg.wait_for_selector("#hoeren iframe")
+    pg.click('#hoeren [data-r="2"]'); pg.wait_for_timeout(250)
+    check("Ein Tipp auf die Note bewertet und führt zum nächsten Act",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))") == {str(A["id"]): 2} and h() == B["n"])
+    check("Der Player des nächsten Acts lädt jetzt von selbst", pg.locator("#hoeren iframe").count() == 1)
+    check("Der Fortschritt zählt mit", f"1 von {N} bewertet" in pg.inner_text(".hoer-stand")
+          and pg.inner_text("#tab-offen") == str(N - 1))
+    check("Die Meldung nennt Act und Note und bietet das Zurücknehmen an",
+          A["n"] in pg.inner_text("#toast") and "Note 2" in pg.inner_text("#toast")
+          and pg.locator("#toast button").inner_text() == "Zurücknehmen")
+    pg.click("#toast button"); pg.wait_for_timeout(250)
+    check("Zurücknehmen bringt den Act unbewertet zurück",
+          h() == A["n"] and pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}"
+          and pg.inner_text("#tab-offen") == str(N))
+    pg.click("[data-spaeter]"); pg.wait_for_timeout(200)
+    check("„Später“ stellt zurück, ohne zu bewerten", h() == B["n"]
+          and pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
+    pg.click("#hoeren [data-fav]"); pg.wait_for_timeout(150)
+    check("Favorit im Durchhören hält den Player nicht an",
+          pg.get_attribute("#hoeren [data-fav]", "aria-pressed") == "true" and pg.locator("#hoeren iframe").count() == 1
+          and h() == B["n"])
+    check("Durchhören passt ohne seitliches Scrollen", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+    check("Die Noten sind groß genug für den Daumen", pg.evaluate(
+        "() => [...document.querySelectorAll('#hoeren [data-r]')].every(b => b.getBoundingClientRect().height >= 56)"))
+    # Alle bewerten: dann sagt die Seite, dass nichts mehr offen ist, und die Zurückgestellten kamen dran.
+    for _ in range(N + 2):
+        if pg.locator('#hoeren [data-r="3"]').count() == 0: break
+        pg.click('#hoeren [data-r="3"]'); pg.wait_for_timeout(120)
+    check("Sind alle bewertet, steht das da - auch der zurückgestellte Act kam dran",
+          f"Alle {N} angekündigten Acts sind bewertet" in pg.inner_text("#hoeren")
+          and len(pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))")) == N)
+    pg.reload(wait_until="load"); pg.wait_for_selector(".act")
+    check("Ohne Offene öffnet die App mit der Liste", pg.locator("#liste").is_visible() and pg.locator("#hoeren").is_hidden())
+    check("Keine JS-Fehler im Durchhören", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
+    ctx.close()
+
     # --- Liste, Bewerten, Filter ---
     ctx, pg = neu(b)
     pg.goto(BASE + "/", wait_until="load")
     pg.evaluate("() => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify({ 10864: 2 })); }")
     offen(pg)
+    C = acts[2]
+    pg.click(f'.act[data-id="{C["id"]}"] .act-noten [data-r="4"]'); pg.wait_for_timeout(200)
+    check("In der Liste bewertet ein Tipp direkt an der Karte, ohne Dialog",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))") == {str(C["id"]): 4}
+          and not pg.evaluate("() => document.querySelector('#detail').open")
+          and pg.locator(f'.act[data-id="{C["id"]}"] .note').inner_text() == "4")
+    pg.click(f'.act[data-id="{C["id"]}"] .act-noten [data-r="4"]'); pg.wait_for_timeout(200)
+    check("Derselbe Tipp noch einmal nimmt die Note zurück",
+          pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
     check("Alle angekündigten Acts stehen da, alphabetisch", pg.locator(".act").count() == N
           and pg.locator(".act h2").first.inner_text().strip() == A["n"], f"{pg.locator('.act').count()} von {N}")
     check("Die Lage nennt die Zahl und dass Spielzeiten folgen",
@@ -143,7 +202,7 @@ with sync_playwright() as p:
           wk.locator(".act-alt").inner_text() if wk.locator(".act-alt").count() else "kein Hinweis")
     check("Der Hinweis ist keine Note: der Act gilt als offen", wk.locator(".note").count() == 0
           and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None)
-    check("Andere Acts tragen keinen Hinweis", pg.locator(".act-alt").count() == 1)
+    check("Andere Acts tragen keinen Hinweis", pg.locator("#liste .act-alt").count() == 1)
     ctx.close()
 
     # --- Team: aus 2026 übernommen, eigenes Dokument je Jahr, fremde Noten verdeckt ---
@@ -179,7 +238,8 @@ with sync_playwright() as p:
     g1.keyboard.press("Escape"); g1.wait_for_timeout(200)
     check("Und an der Karte umrandet neben der eigenen", k1.locator(".note.fremd.note-4").count() == 1
           and k1.locator(".note-2:not(.fremd)").count() == 1)
-    g1.reload(wait_until="load"); g1.wait_for_selector(".act")
+    g1.reload(wait_until="load"); g1.wait_for_selector("#hoeren h2")
+    g1.click('.tabs [data-sicht="liste"]'); g1.wait_for_selector(".act")
     check("Nach einem Neustart ist die Team-Note ohne Netzabruf wieder da",
           g1.locator(f'.act[data-id="{A["id"]}"] .note.fremd.note-4').count() == 1)
     check("Notizen gehen nicht ins Team", "note" not in json.dumps(g1.evaluate(

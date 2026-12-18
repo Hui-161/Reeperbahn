@@ -6,7 +6,11 @@ import { store, vorjahr, teamUebernehmen } from './speicher.js';
 import { teamClient } from './team.js';
 
 const $ = (s) => document.querySelector(s);
-const S = { data: null, filter: 'alle', q: '', spielt: null };
+const S = { data: null, filter: 'alle', q: '', spielt: null,
+            sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
+            dran: null,             // der Act, der im Durchhoeren gerade dran ist
+            spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
+            spotifyAn: false };     // nach dem ersten Anspielen laedt der Player von selbst
 const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fav: new Set(store.get('fav', [])), note: store.get('note', {}) };
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
@@ -34,9 +38,16 @@ function ansichtSetzen(neu) {
 ansichtSetzen();
 
 let toastZeit = null;
-function toast(text, ms = 3200) {
+/* Mit aktion bekommt die Meldung einen Knopf - fuer "Zurücknehmen". */
+function toast(text, ms = 3200, aktion = null) {
   const t = $('#toast');
   t.textContent = text; t.hidden = false;
+  if (aktion) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = aktion.name;
+    b.addEventListener('click', () => { t.hidden = true; aktion.tun(); });
+    t.append(b);
+  }
   clearTimeout(toastZeit);
   toastZeit = setTimeout(() => { t.hidden = true; }, ms);
 }
@@ -81,6 +92,7 @@ function karte(a) {
       S.spielt === a.id ? '❙❙' : (emb ? '▶' : '⌕')}</button>
     <button type="button" class="rund herz" data-fav="${a.id}" aria-pressed="${mine.fav.has(a.id)}"
       aria-label="Favorit">${mine.fav.has(a.id) ? '♥' : '♡'}</button>
+    <div class="noten mini act-noten">${notenKnoepfe(a.id)}</div>
   </article>`;
 }
 
@@ -95,6 +107,15 @@ function lage(z) {
 function zeichnen() {
   if (!S.data) return;
   const z = zaehlen(S.data, mine);
+  // Der Start ist das Durchhören, solange es Unbewertete gibt.
+  if (!S.sicht) S.sicht = z.offen ? 'hoeren' : 'liste';
+  document.body.dataset.sicht = S.sicht;
+  for (const b of document.querySelectorAll('button[data-sicht]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.sicht === S.sicht));
+  }
+  $('#tab-offen').textContent = z.offen || '';
+  $('#tab-alle').textContent = z.alle;
+  if (S.sicht === 'hoeren') hoerenZeichnen();
   const namen = { alle: `Alle (${z.alle})`, offen: `Noch offen (${z.offen})` };
   for (const c of document.querySelectorAll('[data-filter]')) {
     c.setAttribute('aria-pressed', String(c.dataset.filter === S.filter));
@@ -121,7 +142,8 @@ function actNeu(id) {
   const offen = document.querySelector('[data-filter="offen"]');
   if (offen) offen.textContent = `Noch offen (${z.offen})`;
   lage(z);
-  for (const host of [$('#detail'), $('#player')]) {
+  $('#tab-offen').textContent = z.offen || '';
+  for (const host of [$('#detail'), $('#player'), $('#hoeren')]) {
     if (+host.dataset.id !== +id) continue;
     for (const b of host.querySelectorAll('[data-r]')) {
       b.setAttribute('aria-pressed', String(+mine.rate[id] === +b.dataset.r));
@@ -138,6 +160,81 @@ function teamText(a) {
   return t.noten.map((n) => `${esc(n.name)} ${marke(n.note, n.name)}`).join(' · ')
     + (t.schnitt ? ` · Schnitt mit dir ${notenText(t.schnitt)}` : '')
     + (t.favs ? ` · ${t.favs}× Favorit` : '');
+}
+
+/* ---------- Durchhören ----------
+   Der kurze Weg: App auf, anspielen, eine Note tippen, naechster Act. Keine
+   Liste, kein Dialog dazwischen. */
+
+function naechsterOffener(nach) {
+  const alle = sichtbar(S.data, {}, mine);
+  const start = alle.findIndex((a) => a.id === nach);      // -1: von vorn
+  for (let i = 1; i <= alle.length; i++) {
+    const a = alle[(start + i + alle.length) % alle.length];
+    if (!mine.rate[a.id] && !S.spaeter.has(a.id)) return a.id;
+  }
+  return null;
+}
+
+function hoerenZeichnen() {
+  const h = $('#hoeren');
+  const z = zaehlen(S.data, mine);
+  let a = S.dran != null ? actVon(S.dran) : null;
+  if (!a || mine.rate[a.id] || S.spaeter.has(a.id)) {
+    let id = naechsterOffener(S.dran);
+    // Nur noch Zurueckgestellte uebrig: dann sind die jetzt dran.
+    if (id == null && S.spaeter.size) { S.spaeter.clear(); id = naechsterOffener(S.dran); }
+    a = id != null ? actVon(id) : null;
+  }
+  const stand = `<div class="hoer-stand"><span>${z.alle - z.offen} von ${z.alle} bewertet</span>
+    <progress max="${z.alle}" value="${z.alle - z.offen}"></progress></div>`;
+  if (!a) {
+    S.dran = null; delete h.dataset.id;
+    h.innerHTML = `${stand}<p class="leer"><b>Alle ${z.alle} angekündigten Acts sind bewertet.</b>
+      Neue erscheinen hier, sobald das Festival sie ankündigt.</p>
+      <div class="knoepfe mitte"><button type="button" data-sicht="liste">Alle Acts ansehen</button></div>`;
+    return;
+  }
+  S.dran = a.id; h.dataset.id = a.id;
+  const emb = spotifyEmbed(a.sp);
+  const hin = hinweisVorjahr(a, alt);
+  h.innerHTML = `${stand}
+    ${a.img ? `<img class="hoer-bild" src="${esc(a.img)}" alt="" decoding="async" width="600" height="400">` : ''}
+    <div class="hoer-kopf">
+      <div><h2>${esc(a.n)}</h2>
+        <p class="klein">${[a.c, ...genres(a)].filter(Boolean).map(esc).join(' · ')}</p>
+        ${hin ? `<p class="act-alt">${esc(hin.text)}</p>` : ''}</div>
+      <button type="button" class="rund herz" data-fav="${a.id}" aria-pressed="${mine.fav.has(a.id)}"
+        aria-label="Favorit">${mine.fav.has(a.id) ? '♥' : '♡'}</button>
+    </div>
+    <div id="hoer-platz" class="hoer-platz">${emb
+      ? (S.spotifyAn ? playerHtml(emb)
+        : `<button type="button" class="gross" data-hoerspiel>▶ Anspielen</button>
+           <p class="klein">Lädt den Spotify-Player. Danach startet er bei jedem Act von selbst.</p>`)
+      : `<a class="gross" href="https://open.spotify.com/search/${encodeURIComponent(a.n)}"
+           target="_blank" rel="noopener noreferrer">Bei Spotify suchen</a>
+         <p class="klein">Das Festival nennt für diesen Act keinen Spotify-Link.</p>`}</div>
+    <div class="noten">${notenKnoepfe(a.id)}</div>
+    <div class="knoepfe mitte">
+      <button type="button" data-spaeter="${a.id}">Später</button>
+      <button type="button" data-mehr="${a.id}">Mehr zum Act</button>
+    </div>`;
+}
+
+const playerHtml = (emb) => `<iframe src="${esc(emb)}" title="Spotify-Player" loading="lazy"
+  allow="encrypted-media; clipboard-write" referrerpolicy="no-referrer"></iframe>`;
+
+/* Nach einer Note im Durchhören: weiter, mit der Moeglichkeit zurueckzunehmen -
+   ein Tipp daneben passiert schnell, und der Act waere sonst schon weg. */
+function weiter(id, note) {
+  const a = actVon(id);
+  S.dran = naechsterOffener(id);
+  hoerenZeichnen();
+  scrollTo({ top: 0, behavior: 'instant' });
+  toast(`${a.n}: Note ${notenText(note)}`, 5000, { name: 'Zurücknehmen', tun() {
+    delete mine.rate[id]; store.set('rate', mine.rate);
+    S.dran = id; zeichnen(); abgleichBald();
+  } });
 }
 
 /* ---------- Detail ---------- */
@@ -161,7 +258,8 @@ function detail(id) {
     <section><h3>Notiz <span class="etikett">privat</span></h3>
       <textarea id="d-notiz" placeholder="Warum hin? Wer kommt mit?">${esc(mine.note[a.id] || '')}</textarea></section>
     <section class="knoepfe">
-      <button type="button" data-spiel="${a.id}">${spotifyEmbed(a.sp) ? '▶ Anspielen' : 'Bei Spotify suchen'}</button>
+      ${S.sicht === 'liste' ? `<button type="button" data-spiel="${a.id}">${
+        spotifyEmbed(a.sp) ? '▶ Anspielen' : 'Bei Spotify suchen'}</button>` : ''}
       <button type="button" data-fav="${a.id}" aria-pressed="${mine.fav.has(a.id)}">${
         mine.fav.has(a.id) ? '♥ Favorit' : '♡ Als Favorit merken'}</button>
     </section>
@@ -191,8 +289,7 @@ function spielen(id) {
   $('#player-noten').innerHTML = notenKnoepfe(a.id);
   if (platz.dataset.src !== emb) {
     platz.dataset.src = emb;
-    platz.innerHTML = `<iframe src="${esc(emb)}" title="Spotify-Player" loading="lazy"
-      allow="encrypted-media; clipboard-write" referrerpolicy="no-referrer"></iframe>`;
+    platz.innerHTML = playerHtml(emb);
   }
   p.hidden = false;
   document.body.classList.add('hat-player');
@@ -223,6 +320,7 @@ document.addEventListener('click', (e) => {
     if (+mine.rate[id] === wert) delete mine.rate[id]; else mine.rate[id] = wert;
     store.set('rate', mine.rate);
     actNeu(id); abgleichBald();
+    if (r.closest('#hoeren') && mine.rate[id]) weiter(id, wert);
     return;
   }
   const fav = t.closest('[data-fav]');
@@ -231,10 +329,31 @@ document.addEventListener('click', (e) => {
     if (mine.fav.has(id)) mine.fav.delete(id); else mine.fav.add(id);
     store.set('fav', [...mine.fav]);
     if ($('#detail').open && +$('#detail').dataset.id === id) detail(id);
-    if (S.filter === 'fav') zeichnen(); else actNeu(id);
+    // Im Durchhören nur den Knopf tauschen: ein Neuaufbau hielte den Player an.
+    for (const b of document.querySelectorAll(`#hoeren [data-fav="${id}"]`)) {
+      b.setAttribute('aria-pressed', String(mine.fav.has(id)));
+      b.textContent = mine.fav.has(id) ? '♥' : '♡';
+    }
+    if (S.sicht === 'liste' && S.filter === 'fav') zeichnen(); else actNeu(id);
     abgleichBald();
     return;
   }
+  const si = t.closest('button[data-sicht]');       // body traegt data-sicht auch
+  if (si) {
+    S.sicht = si.dataset.sicht;
+    if (S.sicht === 'hoeren') playerZu();
+    zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+  if (t.closest('[data-hoerspiel]')) {
+    S.spotifyAn = true;
+    $('#hoer-platz').innerHTML = playerHtml(spotifyEmbed(actVon(S.dran).sp));
+    return;
+  }
+  const spaeter = t.closest('[data-spaeter]');
+  if (spaeter) { S.spaeter.add(+spaeter.dataset.spaeter); hoerenZeichnen(); scrollTo({ top: 0, behavior: 'instant' }); return; }
+  const mehr = t.closest('[data-mehr]');
+  if (mehr) { detail(mehr.dataset.mehr); return; }
   const sp = t.closest('[data-spiel]');
   if (sp) { spielen(+sp.dataset.spiel); return; }
   const f = t.closest('[data-filter]');
@@ -251,6 +370,11 @@ $('#q').addEventListener('input', () => {
   qZeit = setTimeout(() => { S.q = $('#q').value; zeichnen(); }, 120);
 });
 $('#player-zu').addEventListener('click', playerZu);
+
+// "Mehr zum Act" aus dem Durchhören: wurde dort bewertet, geht es danach weiter.
+$('#detail').addEventListener('close', () => {
+  if (S.sicht === 'hoeren' && S.dran != null && mine.rate[S.dran]) { hoerenZeichnen(); $('#tab-offen').textContent = zaehlen(S.data, mine).offen || ''; }
+});
 
 let notizZeit = null;
 $('#detail').addEventListener('input', (e) => {

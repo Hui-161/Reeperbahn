@@ -192,3 +192,55 @@ body.hat-player .toast { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
   padding: 1rem .75rem calc(1rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--linie);
   color: var(--tinte-blass); font-size: .75rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem;
 }
+
+/* ---------- Zwei Sichten, Reiter unten in Daumenreichweite ---------- */
+body { padding-bottom: calc(env(safe-area-inset-bottom) + 3.6rem); }
+body[data-sicht="hoeren"] #q, body[data-sicht="hoeren"] .chips,
+body[data-sicht="hoeren"] #liste, body[data-sicht="hoeren"] #lage,
+body[data-sicht="liste"] #hoeren { display: none; }
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; display: grid; grid-template-columns: 1fr 1fr;
+  background: var(--bg-top); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs button {
+  min-height: 3.4rem; border: 0; background: none; color: var(--tinte-weich); font-weight: 600; cursor: pointer;
+  border-top: 3px solid transparent;
+}
+.tabs button[aria-pressed="true"] { color: var(--akzent); border-top-color: var(--akzent); }
+.tabs b {
+  display: inline-block; min-width: 1.4rem; margin-left: .25rem; padding: 0 .35rem; border-radius: 999px;
+  background: var(--senke); font-size: .75rem; font-variant-numeric: tabular-nums;
+}
+.tabs b:empty { display: none; }
+.player { bottom: calc(3.4rem + env(safe-area-inset-bottom)); padding-bottom: .4rem; }
+body.hat-player { padding-bottom: calc(env(safe-area-inset-bottom) + 13.5rem); }
+.toast { bottom: calc(4.2rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .75rem;
+  width: max-content; justify-content: space-between; }
+body.hat-player .toast { bottom: calc(14rem + env(safe-area-inset-bottom)); }
+.toast button {
+  flex: none; min-height: 36px; padding: 0 .7rem; border: 1px solid currentColor; border-radius: 999px;
+  background: none; color: inherit; font-weight: 700; cursor: pointer;
+}
+
+/* Die Noten liegen direkt an der Karte: ein Tipp, kein Dialog. */
+.act-noten { grid-column: 1 / -1; }
+.act-noten button { min-height: 36px; }
+
+/* ---------- Durchhören ---------- */
+.hoeren { display: flex; flex-direction: column; gap: .75rem; }
+.hoer-stand { display: flex; align-items: center; gap: .6rem; font-size: .82rem; color: var(--tinte-blass); }
+.hoer-stand progress { flex: 1; height: .45rem; accent-color: var(--akzent); }
+.hoer-bild { width: 100%; height: auto; max-height: 32vh; object-fit: cover; border-radius: var(--rund); background: var(--senke); }
+.hoer-kopf { display: flex; align-items: start; gap: .5rem; }
+.hoer-kopf > div { flex: 1; min-width: 0; }
+.hoer-kopf h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+.hoer-kopf .act-alt { margin: .15rem 0 0; font-size: .82rem; font-weight: 600; color: var(--akzent); }
+.hoer-platz { display: flex; flex-direction: column; gap: .3rem; }
+.hoer-platz iframe { width: 100%; height: 152px; border: 0; border-radius: var(--rund); display: block; }
+.gross {
+  min-height: 56px; display: grid; place-items: center; border: 0; border-radius: var(--rund);
+  background: var(--akzent); color: var(--akzent-tinte); font-size: 1.05rem; font-weight: 700;
+  text-decoration: none; cursor: pointer;
+}
+.hoeren .noten button { min-height: 64px; }
+.mitte { justify-content: center; }

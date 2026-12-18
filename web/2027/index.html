@@ -33,8 +33,17 @@
 <main>
   <p id="hinweis" class="hinweis" role="status" hidden></p>
   <p id="lage" class="lage"></p>
-  <div id="liste" class="liste"><p class="leer">Lade Programm …</p></div>
+  <!-- Durchhören: ein Act, gross, die Noten in Daumenreichweite. Ein Tipp
+       bewertet und fuehrt zum naechsten. Das ist der Start, solange es
+       Unbewertete gibt. -->
+  <section id="hoeren" class="hoeren" aria-label="Durchhören"><p class="leer">Lade Programm …</p></section>
+  <div id="liste" class="liste"></div>
 </main>
+
+<nav class="tabs" aria-label="Ansicht">
+  <button type="button" data-sicht="hoeren" aria-pressed="true">Durchhören <b id="tab-offen"></b></button>
+  <button type="button" data-sicht="liste" aria-pressed="false">Alle Acts <b id="tab-alle"></b></button>
+</nav>
 
 <dialog id="detail" class="blatt" aria-label="Act"></dialog>
 

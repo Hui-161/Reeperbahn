@@ -1,7 +1,7 @@
 /* Offline-Betrieb. Netz zuerst, Cache als Rueckfall: die Dateien tragen
    keine Version im Namen, und "Cache zuerst" lieferte 2026 gemischte Staende
    aus altem CSS und neuem JavaScript. */
-const V = 'rbf27-v1';
+const V = 'rbf27-v2';
 const ZEIT_MS = 2500;
 const HUELLE = ['./', 'index.html', 'style.css', 'js/app.js', 'js/kern.js', 'js/speicher.js',
                 'js/team.js', 'icon.svg', 'manifest.webmanifest'];
