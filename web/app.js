@@ -3444,6 +3444,8 @@ document.addEventListener('click', (e) => {
 $('#btn-search').addEventListener('click', () => setSearch(el.searchbar.hidden));
 
 $('#q-clear').addEventListener('click', () => setSearch(false));
+// Statt onsubmit="…" im Markup: Inline-Handler verwirft die CSP (script-src 'self').
+for (const f of document.forms) f.addEventListener('submit', (e) => e.preventDefault());
 
 let qTimer = null;
 el.q.addEventListener('input', () => {

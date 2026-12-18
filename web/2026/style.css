@@ -1,0 +1,2278 @@
+/* Reeperbahn-Timetable - mobil zuerst, kein Build-Schritt. */
+
+/* Farben: die Werte stehen EINMAL (als --d-* fuer Dunkel und direkt fuer
+   Hell). Die drei Zuweisungsbloecke unten schalten nur um - so koennen die
+   beiden Dunkel-Varianten (System-Praeferenz und manueller Schalter) nicht
+   auseinanderlaufen.
+
+   Alle Kombinationen sind auf Kontrast geprueft: Text auf Flaeche und Text auf
+   Akzent liegen ueberall ueber 4.5, die schwachen Meta-Toene ueber 4.0. */
+:root {
+  /* --- Dunkel, geparkt --- */
+  --d-bg: #12111c;
+  /* Die Kopfleiste - und damit die Statusleiste des Telefons, die ihre Farbe
+     uebernimmt. Siehe die Erklaerung beim hellen Gegenstueck. */
+  --d-bg-top: #1c1a2b;
+  /* Kachel eines Acts, den man an einem ANDEREN Termin schon gesehen hat.
+     Siehe das helle Gegenstueck. */
+  --d-bg-seen-else: #18263e;
+  --d-bg-raised: #1c1a2b;
+  --d-bg-sunken: #171524;
+  --d-ink: #f2f0f5;
+  --d-ink-soft: #b5b1c4;
+  --d-ink-faint: #8b87a0;
+  --d-line: #2d2a3e;
+  --d-accent: #b197fc;
+  --d-accent-ink: #17131f;
+  --d-r1: #51cf66;
+  --d-r2: #a9e34b;
+  --d-r3: #ffd43b;
+  --d-r4: #ff922b;
+  --d-r5: #ff8787;
+  --d-on-scale: #17131f;
+  --d-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px rgb(0 0 0 / .3);
+
+  /* --- Hell, aktiv ---
+     Auf Tageslicht ausgelegt: die LESEFLAECHE (Karten) ist reinweiss, also
+     maximal hell; der Rahmen ist lila getoent, damit die Karten sich schon
+     ueber die Helligkeit abheben und Lila praesent bleibt. Textkontraste
+     gegen die Karte: ink 18.7, soft 10.6, faint 6.9, Akzent 7.7 - der
+     vorherige Satz lag bei 17.3 / 7.4 / 4.6 / 6.3, der schwaechste Ton also
+     knapp ueber der Grenze. Draussen reicht das nicht. */
+  --bg: #f3f0fb;
+  /* Eigener Ton fuer die Kopfleiste, und das ist kein Schoenheitsgrund:
+     die Statusleiste des Telefons uebernimmt in der installierten App die
+     theme-color, und die war bisher fast dasselbe Weiss wie der Rahmen.
+     Uhrzeit, Empfang und Akku standen dann in einem Streifen, der nahtlos
+     in die App ueberging - man sah nicht mehr, wo das Telefon aufhoert und
+     die App anfaengt. Ein eigener, deutlich tieferer Ton macht aus beidem
+     ein sichtbares Band. Nachgerechnet: Text auf dem Band ink 13.7,
+     ink-soft 7.7, ink-faint 5.0, Akzent 5.6 - alle ueber der Grenze; das
+     Band gegen den Rahmen 1.22, also sichtbar, ohne sich vorzudraengen.
+     Dunkel dasselbe mit --d-bg-top: 15.1 / 8.2 / 4.9 / 7.1 bei 1.10. */
+  --bg-top: #e0d8f4;
+  /* Kachel eines Acts, den man an einem ANDEREN Termin schon gesehen hat.
+     Blau, weil die uebrige Leiste lila ist und die Schraffur "hier war ich"
+     schon belegt - so sind es zwei verschiedene Aussagen und nicht zwei
+     Abstufungen derselben. Nachgerechnet gegen diesen Grund: ink 12.3,
+     ink-soft 6.9, ink-faint 4.5, Akzent 5.1 - alle ueber der Grenze; gegen
+     die gewoehnliche Kachel 1.22, also auch ohne Farbsehen ein Unterschied
+     in der Helligkeit, nicht nur im Ton. Dunkel dasselbe mit
+     --d-bg-seen-else: 13.4 / 7.3 / 4.4 / 6.3 bei 1.19. */
+  --bg-seen-else: #b8d4f5;
+  --bg-raised: #ffffff;
+  --bg-sunken: #e9e3f8;
+  --ink: #12111a;
+  --ink-soft: #403d4b;
+  --ink-faint: #5b586a;
+  --line: #cec4e6;
+  --accent: #5730ce;
+  --accent-ink: #ffffff;
+  /* Fuenfstufige Skala. Die kraeftigen Mitteltoene (Gruen 3.69, Gelb 4.24 auf
+     Weiss) fallen durch die Kontrastpruefung - daher abgedunkelt. */
+  --r1: #237032;
+  --r2: #4b7a0a;
+  --r3: #94560a;
+  --r4: #b53d0c;
+  --r5: #b02525;
+  --on-scale: #ffffff;
+  --gruen: var(--r1);
+  --shadow: 0 1px 2px rgb(27 26 32 / .06), 0 6px 20px rgb(27 26 32 / .06);
+  --r: 12px;
+  --tap: 44px;
+}
+
+/* Systemvorgabe dunkel - aber nicht, wenn der Nutzer ausdruecklich hell
+   gewaehlt hat. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--d-bg);
+    --bg-top: var(--d-bg-top);
+    --bg-seen-else: var(--d-bg-seen-else);
+    --bg-raised: var(--d-bg-raised);
+    --bg-sunken: var(--d-bg-sunken);
+    --ink: var(--d-ink);
+    --ink-soft: var(--d-ink-soft);
+    --ink-faint: var(--d-ink-faint);
+    --line: var(--d-line);
+    --accent: var(--d-accent);
+    --accent-ink: var(--d-accent-ink);
+    --r1: var(--d-r1);
+    --r2: var(--d-r2);
+    --r3: var(--d-r3);
+    --r4: var(--d-r4);
+    --r5: var(--d-r5);
+    --on-scale: var(--d-on-scale);
+    --shadow: var(--d-shadow);
+  }
+}
+
+/* Ausdrueckliche Wahl per Schalter - gewinnt in beide Richtungen. */
+:root[data-theme="dark"] {
+  --bg: var(--d-bg);
+  --bg-top: var(--d-bg-top);
+  --bg-seen-else: var(--d-bg-seen-else);
+  --bg-raised: var(--d-bg-raised);
+  --bg-sunken: var(--d-bg-sunken);
+  --ink: var(--d-ink);
+  --ink-soft: var(--d-ink-soft);
+  --ink-faint: var(--d-ink-faint);
+  --line: var(--d-line);
+  --accent: var(--d-accent);
+  --accent-ink: var(--d-accent-ink);
+  --r1: var(--d-r1);
+  --r2: var(--d-r2);
+  --r3: var(--d-r3);
+  --r4: var(--d-r4);
+  --r5: var(--d-r5);
+  --on-scale: var(--d-on-scale);
+  --shadow: var(--d-shadow);
+}
+
+* { box-sizing: border-box; }
+
+/* Eigener Fokusrahmen. Der Standardrahmen des Browsers kam in einer
+   Warnfarbe daher - in der Schnellbewertung sah der Schliessknopf damit
+   aus wie ein Fehler. Nur :focus-visible, damit ein Fingertipp keinen
+   Rahmen hinterlaesst. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Muss sein: eigene display-Regeln (z. B. .searchbar/.genrebox mit
+   display:flex) gewinnen sonst gegen das hidden-Attribut aus dem
+   Browser-Stylesheet - die Kaesten blieben dauerhaft offen. */
+[hidden] { display: none !important; }
+
+/* Kein Ziehen-zum-Neuladen. Am oberen Rand weiterzuwischen hat die Seite
+   sofort neu geladen und dabei die Scrollposition und den offenen Kasten
+   verloren. "contain" laesst das Scrollen innerhalb der Seite unberuehrt und
+   nimmt nur die Browser-Geste am Rand weg. */
+html {
+  overscroll-behavior-y: contain;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  padding-bottom: env(safe-area-inset-bottom);
+  overscroll-behavior-y: contain;
+}
+
+/* ---------- Kopf ---------- */
+
+/* Deckend, nicht durchscheinend: die Flaeche reicht in der installierten App
+   bis in die Statusleiste hinein (das Polster oben ist der Sicherheitsrand
+   des Geraets), und dort muss eine Farbe stehen, keine halbe. Der
+   Weichzeichner ist damit ohnehin gegenstandslos - und mit ihm das bekannte
+   Android-Problem schwarzer Flaechen unter backdrop-filter auf einer
+   sticky-Leiste, das vorher nur fuer Firefox umgangen war. */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 500;
+  background: var(--bg-top);
+  border-bottom: 1px solid var(--line);
+  padding: max(env(safe-area-inset-top), .5rem) .75rem .5rem;
+}
+
+/* backdrop-filter auf einer sticky- oder fixed-Leiste ist in Gecko fuer
+   Android eine bekannte Quelle fuer schwarze oder zerrissene Flaechen.
+   -moz-appearance gibt es nur in Gecko, also bekommt nur Firefox eine
+   deckende Leiste ohne Weichzeichner. Kostet dort einen dezenten Effekt und
+   nimmt ein Risiko weg, das ausgerechnet die immer sichtbare Kopfzeile
+   trifft. Laesst sich zurueckdrehen, falls es doch nicht die Ursache war. */
+@supports (-moz-appearance: none) {
+  .player { background: var(--bg-raised); backdrop-filter: none; }
+}
+
+.top-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+
+h1 {
+  margin: 0;
+  /* Muss mit der Breite mitgehen: mit sechs Symbolen daneben bricht ein
+     starrer Titel auf schmalen Geraeten in zwei Zeilen um. Und wenn es
+     trotzdem nicht reicht, kuerzt der Titel - er ist das einzige hier, das
+     man raten kann. Vorher schob er stattdessen die ganze Seite breiter als
+     den Bildschirm (gemessen 37 px bei 360, 77 px bei 320): dann verrutscht
+     alles waagerecht, auch Tagesleiste und Kopfzeile. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(.82rem, 3.6vw, 1.05rem);
+  white-space: nowrap;
+  letter-spacing: -.01em;
+  font-weight: 700;
+}
+h1 span { color: var(--accent); }
+
+.top-actions { margin-left: auto; display: flex; gap: .1rem; flex: none; }
+
+.icon-btn {
+  /* Schmaler als hoch: die Beruehrungsflaeche bleibt 44 px hoch, in der
+     Breite ist bei fuenf Symbolen sonst kein Platz. */
+  min-width: 40px;
+  min-height: var(--tap);
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--r);
+  color: var(--ink-soft);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg-sunken); color: var(--ink); }
+.icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.icon-btn svg {
+  width: 22px; height: 22px;
+  fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+.searchbar { display: flex; gap: .25rem; align-items: center; margin-top: .5rem; }
+.searchbar input {
+  flex: 1;
+  min-height: var(--tap);
+  padding: 0 .75rem;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.searchbar input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- Tage ---------- */
+
+.days {
+  display: flex;
+  gap: .25rem;
+  margin-top: .5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.days::-webkit-scrollbar { display: none; }
+/* "Jetzt" klebt rechts, waehrend die Tage darunter weglaufen. Kein Tag,
+   also auch nicht als gewaehlt darstellbar - es ist ein Sprung. */
+.day-now {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  border-style: dashed;
+  color: var(--accent);
+  box-shadow: -.35rem 0 .35rem -.3rem var(--bg);
+}
+
+.day {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: .35rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--ink-soft);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.day small { display: block; font-weight: 400; font-size: .7rem; opacity: .75; }
+.day[aria-selected="true"] {
+  /* Der gewaehlte Tag ist das auffaelligste Element im Kopf - hier gehoert
+     die Akzentfarbe hin, nicht Schwarz bzw. Weiss. */
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---------- Filter ---------- */
+
+.filters {
+  display: flex;
+  gap: .35rem;
+  margin-top: .5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.filters::-webkit-scrollbar { display: none; }
+/* Der Ausweg klebt am linken Rand, waehrend die uebrigen Filter darunter
+   weglaufen. Eigener Hintergrund, sonst schiebt sich ein Chip durch. */
+.icon-chip {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  min-width: 36px;
+  padding: 0;
+  justify-content: center;
+  font-size: 1.05rem;
+  background: var(--bg);
+  box-shadow: .35rem 0 .35rem -.3rem var(--bg);
+}
+
+/* Schon gesehen: schraffiert. Die Zeile bleibt lesbar - es ist ein Vermerk,
+   keine Abwertung -, aber man sieht auf einen Blick, was man abgehakt hat,
+   ohne erst den Haken am Namen zu suchen. */
+.row.is-seen {
+  background-image: repeating-linear-gradient(135deg,
+    transparent 0 7px, var(--line) 7px 8px);
+}
+
+/* Ersetzt .filters, solange die Karte offen ist - gleiche Zeile, gleicher
+   Platz, damit der Kopf nicht springt. */
+.maptime {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .5rem;
+}
+.maptime-legend {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8rem;
+  color: var(--ink-soft);
+}
+#maptime-time {
+  min-height: 36px;
+  padding: 0 .5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* Faderleiste unter der Karte. Der Daumen liegt unten am Geraet - dort
+   gehoert der Regler hin, nicht in den Kopf. */
+.mapbar {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+.mapbar-clock {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-size: .95rem;
+  color: var(--ink);
+}
+.mapbar-clock b { font-weight: 700; }
+#mapbar-day { color: var(--ink-soft); font-weight: 600; margin-right: .15rem; }
+#mapfader {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Grosse Trefferflaeche: der Regler wird im Gehen bedient. */
+  height: 44px;
+  accent-color: var(--accent);
+}
+#mapfader:disabled { opacity: .4; }
+
+.chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 36px;
+  padding: 0 .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--ink-soft);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"], .chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.chip-ghost { background: none; color: var(--ink-faint); font-weight: 400; }
+.chip .heart { font-size: 1rem; line-height: 1; }
+
+.filterbox { flex-direction: column; align-items: stretch; }
+
+.filterlist { display: flex; flex-wrap: wrap; gap: .35rem; }
+
+/* Gespeicherter Filter: anwenden und loeschen sind zwei getrennte Flaechen,
+   damit man beim Antippen nicht versehentlich loescht. */
+.saved {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.saved > button {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.saved-use { min-height: 36px; padding: 0 .3rem 0 .7rem; }
+.saved-use:hover { color: var(--accent); }
+.saved-del {
+  min-width: 34px;
+  min-height: 36px;
+  color: var(--ink-faint);
+  border-left: 1px solid var(--line) !important;
+}
+.saved-del:hover { color: var(--r5); background: var(--bg-sunken); }
+
+.filtersave { display: flex; gap: .35rem; margin-top: .1rem; }
+.filtersave input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 .6rem;
+  font: inherit;
+  font-size: .85rem;
+  color: var(--ink);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.genrebox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .5rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--line);
+
+  /* Muss begrenzt sein: 34 Spielorte machen den Sticky-Kopf sonst so hoch,
+     dass er die Trefferliste verdeckt - auf dem Handy vollstaendig. */
+  max-height: 38dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---------- Liste ---------- */
+
+main { min-height: 60vh; }
+
+.status { padding: 2rem 1rem; text-align: center; color: var(--ink-faint); }
+
+/* clip, nicht hidden: eine verschobene Zeile darf keinen waagerechten
+   Balken erzeugen, aber "hidden" wuerde die Liste zu einem Scrollbehaelter
+   machen - dann scrollt sie senkrecht in sich selbst statt mit der Seite.
+   Das gemeinsame Wischfeld liegt fixed und wird davon nicht beschnitten. */
+.list { padding: .5rem .75rem 3rem; overflow-x: clip; }
+
+/* Der groesste Einzelgewinn an Geschwindigkeit. Die Liste hat 406 Zeilen;
+   der Browser hat sie alle vermessen und gemalt, auch die 400 ausserhalb des
+   Bildschirms. Ein voller Neuaufbau kostete auf einer vierfach gebremsten
+   CPU 1139 ms - fast eine Sekunde Stillstand bei jedem Filter- oder
+   Tagwechsel. Mit content-visibility ueberspringt der Browser Layout und
+   Malen fuer alles, was nicht zu sehen ist: gemessen 62 ms, also ein
+   Achtzehntel.
+
+   Die Zahl in contain-intrinsic-size ist die gemessene mittlere Zeilenhoehe
+   (Median 69, Mittel 80 px). "auto" davor heisst: sobald eine Zeile einmal
+   sichtbar war, benutzt der Browser ihre echte Hoehe - die Schaetzung wirkt
+   also nur beim ersten Mal und die Scrollhoehe wandert nicht dauerhaft. */
+.row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+.slot-head {
+  position: sticky;
+  top: 0;
+  padding: .6rem .25rem .3rem;
+  background: linear-gradient(var(--bg) 70%, transparent);
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--ink-faint);
+  letter-spacing: .03em;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 3.4rem 1fr auto auto;
+  gap: .6rem;
+  align-items: start;
+  width: 100%;
+  padding: .6rem .5rem;
+  margin-bottom: .25rem;
+  text-align: left;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* pan-y erlaubt dem Browser das senkrechte Scrollen und ueberlaesst uns die
+   waagerechte Richtung - dadurch braucht die Wischgeste kein
+   preventDefault und alle Zuhoerer bleiben passiv. pinch-zoom bleibt
+   ausdruecklich erlaubt: das Zoomen wegzunehmen waere eine Zumutung. */
+.row { touch-action: pan-y pinch-zoom; }
+.row.swiping {
+  position: relative;
+  z-index: 401;
+  transition: none;
+  user-select: none;
+}
+
+/* EIN Feld fuer alle Zeilen, wird beim Wischen unter die jeweilige gelegt. */
+.swipe {
+  position: fixed;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: 0 1rem;
+  border-radius: var(--r);
+  color: var(--on-scale);
+  font-weight: 700;
+  font-size: .9rem;
+  pointer-events: none;
+  overflow: hidden;
+}
+.swipe.from-left { justify-content: flex-start; }
+/* Nach links gewischt heisst: die Zeile geht nach links, frei wird rechts. */
+.swipe.from-right { flex-direction: row-reverse; }
+.swipe-icon { font-size: 1.2rem; line-height: 1; }
+.swipe.act-seen { background: var(--r1); }
+.swipe.act-fav { background: var(--accent); color: var(--accent-ink); }
+.swipe.act-quick { background: var(--accent); color: var(--accent-ink); }
+.swipe.act-r1 { background: var(--r1); }
+.swipe.act-r5 { background: var(--r5); }
+.swipe.act-none { background: var(--bg-sunken); color: var(--ink-faint); }
+/* Erst ab der Ausloeseweite volle Farbe - vorher sieht man, dass es noch
+   nicht reicht. */
+.swipe:not(.armed) { opacity: .45; }
+.swipe.armed .swipe-icon { transform: scale(1.15); }
+
+.row:hover { border-color: var(--ink-faint); }
+.row.rated-1 { border-left: 4px solid var(--r1); }
+.row.rated-2 { border-left: 4px solid var(--r2); }
+.row.rated-3 { border-left: 4px solid var(--r3); }
+.row.rated-4 { border-left: 4px solid var(--r4); opacity: .78; }
+.row.rated-5 { border-left: 4px solid var(--r5); opacity: .58; }
+
+/* Die Note als Zahl, nicht nur als Farbe - Farbe allein ist fuer
+   Farbfehlsichtige keine Information. */
+.grade {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-left: .35rem;
+  border-radius: .3rem;
+  font-size: .72rem;
+  font-weight: 700;
+  vertical-align: .05em;
+  color: var(--on-scale);
+}
+/* Partner-Note: gleiche Farbe, aber umrandet statt gefuellt. So ist auf einen
+   Blick klar, wessen Einschaetzung man sieht - Farbe allein wuerde beide
+   verwechselbar machen. */
+.grade-p {
+  background: transparent;
+  border: 2px solid currentColor;
+  font-size: .62rem;
+}
+.grade-p-1 { color: var(--r1); }
+.grade-p-2 { color: var(--r2); }
+.grade-p-3 { color: var(--r3); }
+.grade-p-4 { color: var(--r4); }
+.grade-p-5 { color: var(--r5); }
+.heart-p { margin-left: .3rem; font-size: .8rem; color: var(--accent); opacity: .75; }
+
+/* Team hat eine Meinung, aber sie ist noch verdeckt: dieselbe Marke wie eine
+   echte Partner-Note (.grade.grade-p), nur neutral eingefaerbt mit "?" statt
+   Zahl - die Farbe selbst darf nichts verraten. Erst nach eigener Note oder
+   bewusstem Aufdecken wird daraus .grade-p-N mit echter Farbe und Zahl. */
+.team-hidden { color: var(--ink-faint); }
+
+/* Wie oft der Act ueberhaupt spielt. Bewusst zurueckhaltend - es ist eine
+   Randnotiz, keine Bewertung, und darf die Note nicht ueberstrahlen. */
+.multi {
+  display: inline-block;
+  margin-left: .3rem;
+  padding: 0 .25rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-faint);
+  font-size: .68rem;
+  font-weight: 700;
+  vertical-align: .1em;
+  white-space: nowrap;
+}
+
+#ratebox .chip[aria-pressed="true"][data-rate="1"] { background: var(--r1); border-color: var(--r1); color: var(--on-scale); }
+#ratebox .chip[aria-pressed="true"][data-rate="2"] { background: var(--r2); border-color: var(--r2); color: var(--on-scale); }
+#ratebox .chip[aria-pressed="true"][data-rate="3"] { background: var(--r3); border-color: var(--r3); color: var(--on-scale); }
+#ratebox .chip[aria-pressed="true"][data-rate="4"] { background: var(--r4); border-color: var(--r4); color: var(--on-scale); }
+#ratebox .chip[aria-pressed="true"][data-rate="5"] { background: var(--r5); border-color: var(--r5); color: var(--on-scale); }
+#ratebox .chip[aria-pressed="true"][data-rate="0"] { background: var(--ink-faint); border-color: var(--ink-faint); color: var(--on-scale); }
+
+.grade-1 { background: var(--r1); }
+.grade-2 { background: var(--r2); }
+.grade-3 { background: var(--r3); }
+.grade-4 { background: var(--r4); }
+.grade-5 { background: var(--r5); }
+
+/* "1,5" braucht mehr Platz als "1" - das feste Quadrat wuerde abschneiden.
+   Die Farbe kommt weiter vom Eimer (grade-1 bzw. grade-2), der Strich am
+   Rand zeigt, dass es eine Zwischennote ist. */
+.grade-half {
+  width: auto;
+  min-width: 1.15rem;
+  padding: 0 .22rem;
+  font-size: .66rem;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35);
+}
+
+.row-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: .95rem;
+}
+.row-time.tbd { font-size: .72rem; font-weight: 600; color: var(--ink-faint); }
+/* Die Endzeit unter dem Beginn. Klein und blass: gelesen wird beim
+   Ueberfliegen der Anfang, das Ende braucht man erst beim Planen. */
+.row-bis {
+  display: block;
+  margin-top: .05rem;
+  font-size: .68rem;
+  font-weight: 600;
+  color: var(--ink-faint);
+  letter-spacing: -.02em;
+}
+
+.row-main { min-width: 0; }
+.row-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.row-sub {
+  margin-top: .1rem;
+  font-size: .8rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.row-sub .venue { text-decoration: underline dotted; text-underline-offset: 2px; }
+.row-tags { margin-top: .25rem; display: flex; flex-wrap: wrap; gap: .25rem; }
+.tag {
+  font-size: .68rem;
+  font-weight: 600;
+  padding: .1rem .4rem;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+}
+
+.row-fav, .row-play {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.row-fav[aria-pressed="true"] { color: var(--accent); }
+
+/* Anspielen direkt aus der Liste, links vom Herz. */
+.row-play { font-size: 1rem; }
+.row-play.is-playing { color: var(--accent); }
+/* Acts ohne eigenen Spotify-Link. Frueher stand hier ein ausgegrauter, toter
+   Knopf - bei Spotify zu finden waren die Acts trotzdem. Jetzt fuehrt er in
+   die Suche, und der gepunktete Ring sagt vorher, dass es nicht sofort
+   spielt, sondern zu Spotify hinausfuehrt.
+
+   Der Ring sitzt auf einem ::before, nicht auf dem Knopf selbst: die
+   Trefferflaeche muss die vollen 44 px behalten, sichtbar sein soll nur ein
+   kleiner Kreis. */
+.row-play.is-search { position: relative; opacity: .55; font-size: .75rem; }
+.row-play.is-search::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--tap) - 1.5rem) / 2);
+  border: 1px dotted currentColor;
+  border-radius: 999px;
+}
+.seen-mark::after {
+  content: "✓";
+  margin-left: .3rem;
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.has-note::after {
+  content: "✎";
+  margin-left: .3rem;
+  font-size: .75rem;
+  color: var(--ink-faint);
+}
+
+.empty { padding: 3rem 1rem; text-align: center; color: var(--ink-faint); }
+.empty b { display: block; color: var(--ink); margin-bottom: .35rem; }
+
+/* ---------- Karte ---------- */
+
+.map { height: calc(100dvh - 13rem); min-height: 20rem; }
+.map .leaflet-container { background: var(--bg-sunken); }
+.pop-title { font-weight: 700; margin-bottom: .15rem; }
+.pop-meta { color: #555; font-size: .8rem; }
+.leaflet-popup-content { margin: .6rem .8rem; }
+
+/* Wer hier zur gewaehlten Uhrzeit spielt. Feste dunkle Farben statt der
+   Theme-Variablen: Leaflets Popup bleibt in beiden Ansichten weiss (siehe
+   das #555 oben), --ink waere im Dunkelmodus weiss auf weiss. */
+.pop-now { margin: .4rem 0 .5rem; }
+.pop-now-head {
+  font-size: .75rem;
+  font-weight: 600;
+  color: #777;
+  margin-bottom: .2rem;
+}
+.pop-act {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  min-height: 34px;
+  padding: .2rem .3rem;
+  border: 0;
+  border-radius: 6px;
+  background: #f3f0fb;
+  color: #12111a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pop-act + .pop-act { margin-top: .2rem; }
+.pop-act:hover { background: #e9e3f8; }
+.pop-act-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .8rem; }
+.pop-act-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-act-fav { color: #5730ce; }
+.pop-none { font-size: .8rem; color: #555; margin-bottom: .2rem; }
+
+/* ---------- Abendplan ---------- */
+
+.plan { padding: .75rem .75rem 3rem; }
+
+.plan-head {
+  padding: .6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+}
+.plan-opts { display: flex; flex-wrap: wrap; gap: .5rem .9rem; font-size: .85rem; }
+.plan-opts label { display: inline-flex; align-items: center; gap: .3rem; }
+.plan-opts select {
+  min-height: 34px;
+  padding: 0 .3rem;
+  font: inherit;
+  font-size: .85rem;
+  color: var(--ink);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* Umbrechend: drei Knoepfe nebeneinander passen unter 380 px nicht mehr in
+   eine Zeile, und ohne Umbruch schoben sie die ganze Seite breiter als den
+   Bildschirm (gemessen 38 px zu viel bei 360, 78 px bei 320). */
+.plan-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .6rem; }
+
+.plan-sum { margin: .8rem 0 .4rem; font-size: .85rem; color: var(--ink-soft); }
+.plan-sum b { color: var(--ink); }
+
+/* Der Fussweg ist die eigentliche Information zwischen zwei Konzerten -
+   deshalb eine eigene Zeile mit Verbindungslinie, kein Nebensatz. */
+.leg {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .3rem 0 .3rem 1.4rem;
+  font-size: .8rem;
+  color: var(--ink-faint);
+}
+.leg::before {
+  content: "";
+  width: 2px;
+  align-self: stretch;
+  margin-left: -.85rem;
+  background: var(--line);
+}
+.leg.tight { color: var(--r4); font-weight: 600; }
+.leg.gap { color: var(--ink-soft); }
+/* Ueberschneidung: das Wort passt nicht in die Etappenzeile, das
+   Ungleichzeichen schon. Warnfarbe, weil man dafuer etwas aufgibt. */
+.leg.over { color: var(--r4); }
+.leg-ovl { font-weight: 700; white-space: nowrap; }
+
+.stop { display: flex; gap: .6rem; align-items: flex-start; }
+/* Waehrend des Wischens folgt die Station dem Finger; ab der Schwelle zeigt
+   der Rahmen, dass beim Loslassen wirklich getauscht wird. */
+.stop.swapping { transition: none; will-change: transform; }
+.stop.armed .row { border-color: var(--accent); }
+.stop-no {
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.stop .row { flex: 1; margin-bottom: 0; }
+
+/* Festhalten und Ausschliessen an jeder Station. Klein, aber mit 44 px
+   Trefferflaeche - das sind Knoepfe, die man mitten im Getuemmel trifft. */
+.stop-acts { display: flex; flex-direction: column; gap: .2rem; }
+.pill {
+  min-width: 34px;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--ink-soft);
+  font-size: .85rem;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+}
+.pill::after { content: ""; position: absolute; inset: -5px; }
+.pill.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.plan-drop .pill { margin-right: .35rem; vertical-align: -.4em; }
+
+/* Wie viele Acts zur selben Zeit laufen. Steht unter den beiden anderen
+   Knoepfen, weil es die Antwort auf "und was sonst?" ist - nicht auf
+   "was mache ich mit diesem hier?". */
+.alt-count {
+  font-size: .75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  border-style: dashed;
+}
+
+/* ---------- Zeitleiste ----------
+   Zeit nach unten, Gleichzeitiges nebeneinander. Die Breite kommt aus dem
+   JavaScript (eine Spur je gleichzeitig laufendem Act), deshalb steht hier
+   nur, wie es aussieht - nicht, wie gross es ist. */
+.timeline { margin-top: .6rem; }
+.tl-scroll {
+  overflow-x: auto;
+  overflow-y: visible;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  -webkit-overflow-scrolling: touch;
+}
+.tl-canvas { position: relative; }
+.tl-hour {
+  position: absolute;
+  left: 0; right: 0;
+  border-top: 1px dashed var(--line);
+  pointer-events: none;
+}
+/* Die Uhrzeit klebt links und muss ueber den Kaesten liegen: seit die
+   Leiste rechts anfaengt, schiebt sich beim Scrollen wirklich etwas
+   darunter. Nur die Beschriftung wird angehoben, nicht die Linie - die
+   gehoert weiter hinter die Kaesten. */
+.tl-hour span {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: inline-block;
+  padding: 0 .3rem 0 .25rem;
+  border-right: 1px solid var(--line);
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  background: var(--bg-raised);
+}
+.tl-acts { position: absolute; inset: 0; margin-left: 48px; }
+.tl-act {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  /* Eng gesetzt, und das ist gerechnet: seit die Kaesten so hoch sind wie
+     ihr Konzert dauert, hat der haeufigste Fall - 30 Minuten, also 54 Pixel
+     - genau drei Zeilen unterzubringen (Uhrzeit 13, Name 13, Note 18). Mit
+     .2rem Polster und .1rem Abstand waren das 53,6 von 54 Pixeln, und der
+     Name wurde auf 10 Pixel gequetscht: 28 von 81 Kaesten mit abgeschnittenen
+     Unterlaengen. Mit .15/.05 bleiben knapp 5 Pixel Luft. */
+  gap: .05rem;
+  overflow: hidden;
+  padding: .15rem .3rem;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: .72rem;
+  line-height: 1.15;
+  cursor: pointer;
+  opacity: .72;
+}
+/* "Heute nicht": bleibt stehen, aber sichtbar beiseitegelegt - grau
+   hinterlegt, entfaerbt und ganz links. Weggerechnet ist es schon, jetzt
+   soll es nur noch nicht verschwinden: wer einen Act wegtut, will spaeter
+   sehen koennen, dass er es war, und ihn mit einem Tipper zurueckholen. */
+.tl-act.skipped {
+  opacity: .45;
+  background: var(--bg-sunken);
+  border-style: dashed;
+  border-left-color: var(--line) !important;
+  filter: grayscale(1);
+}
+.tl-act.skipped .tl-name { font-weight: 500; text-decoration: line-through; }
+.tl-out { margin-left: .2rem; font-weight: 700; }
+
+/* Was im Plan steht, tritt hervor - alles andere ist Umfeld. */
+.tl-act.in-plan {
+  opacity: 1;
+  border: 2px solid var(--accent);
+  background: var(--bg-raised);
+  color: var(--ink);
+  /* Der dickere Rahmen frisst innen zwei Pixel - bei box-sizing: border-box
+     geht das von der Hoehe ab, und im 30-Minuten-Kasten fehlten sie genau
+     der Namenszeile (12 statt 13,2 Pixel). Weniger Polster gleicht es aus,
+     damit "steht im Plan" nicht ausgerechnet schlechter lesbar ist. */
+  padding: .1rem .25rem;
+}
+/* Abgehakt: dieselbe Schraffur wie in der Liste, damit "da war ich schon"
+   an beiden Orten gleich aussieht. Sie haengt am AUFTRITT - der zweite
+   Termin desselben Kuenstlers bleibt offen und sieht auch so aus. */
+.tl-act.is-seen {
+  background-image: repeating-linear-gradient(135deg,
+    transparent 0 7px, var(--line) 7px 8px);
+}
+/* Schon gesehen, nur an einem anderen Termin: die ganze Kachel bekommt
+   einen blauen Grund. Das ist die Auskunft, die man im Vorbeiscrollen
+   braucht - ein Zeichen am Namen sieht man erst beim Lesen. Nur die FARBE,
+   damit die Schraffur von .is-seen daneben bestehen kann, und nach
+   .in-plan, damit der Ton auch bei eingeplanten Kaesten steht. */
+.tl-act.seen-else { background-color: var(--bg-seen-else); }
+
+.tl-act.rated-1 { border-left: 4px solid var(--r1); }
+.tl-act.rated-2 { border-left: 4px solid var(--r2); }
+.tl-act.rated-3 { border-left: 4px solid var(--r3); }
+.tl-act.rated-4 { border-left: 4px solid var(--r4); }
+.tl-act.rated-5 { border-left: 4px solid var(--r5); }
+.tl-no {
+  position: absolute;
+  top: .15rem; right: .15rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: .65rem;
+  font-weight: 700;
+}
+/* Jetzt. Nur da, wenn "jetzt" wirklich in dieser Leiste liegt - ein Strich
+   am oberen Rand waere eine Behauptung, kein Hinweis. Ueber den Bloecken,
+   damit er nicht hinter einem Kasten verschwindet, aber ohne Klickfang. */
+.tl-now {
+  position: absolute;
+  left: 0; right: 0;
+  z-index: 3;
+  border-top: 2px solid var(--r5);
+  pointer-events: none;
+}
+/* Liegt "jetzt" ausserhalb dieses Abends, klebt der Strich an der Kante.
+   Gestrichelt, damit er nicht so tut, als liefe dort etwas. */
+.tl-now.off { border-top-style: dashed; opacity: .7; }
+.tl-now.off span { background: var(--ink-faint); }
+.tl-now span {
+  position: sticky;
+  left: 0;
+  display: inline-block;
+  padding: 0 .25rem;
+  border-radius: 0 0 4px 0;
+  background: var(--r5);
+  color: var(--on-scale);
+  font-size: .65rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Die Verbindung von Station zu Station. Liegt zwischen Raster und
+   Bloecken - sichtbar, aber nie im Weg. */
+.tl-links { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 1; }
+.tl-link { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.tl-link-label {
+  fill: var(--accent);
+  font: 700 .62rem system-ui, sans-serif;
+  /* Der Weg fuehrt quer ueber Kaesten und Stundenlinien; ohne Rand darunter
+     verliert sich die Zahl im Gewimmel. */
+  paint-order: stroke;
+  stroke: var(--bg-raised);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* Note, Mehrfachauftritt und Ortskuerzel in einer Fusszeile. Das Kuerzel
+   stand zuerst oben neben der Uhrzeit - dort verdeckt es bei Stationen die
+   runde Nummer, bzw. die Nummer das Kuerzel ("SN" wurde zu "S"). */
+.tl-foot { display: flex; align-items: center; gap: .25rem; margin-top: auto; }
+.tl-act .vcode { margin: 0 0 0 auto; font-size: .62rem; min-width: 1.7em; }
+/* Eigene Note und Team-Schnitt stehen nebeneinander - eng, aber beide
+   lesbar. Das Ø sagt, welche der beiden Zahlen der Schnitt ist.
+
+   .grade hat eine feste Breite von 1,15 rem; die reicht fuer EINE Ziffer.
+   "Ø2,3" lief darueber hinaus und schob sich ueber das Kuerzel daneben.
+   Der Schnitt waechst deshalb hier mit seinem Inhalt. */
+.tl-act .grade { margin-left: 0; font-size: .66rem; }
+.tl-act .grade-p {
+  width: auto;
+  min-width: 1.15rem;
+  padding: 0 .22rem;
+  font-size: .6rem;
+  letter-spacing: -.02em;
+}
+.tl-act .multi { margin-left: .25rem; font-weight: 600; }
+/* Dasselbe eine Zeile hoeher, in den Griffen: dort stand "Ø1,8" in einem
+   Kaestchen fuer EINE Ziffer, und die letzte Ziffer lag ausserhalb des
+   Rahmens. Auf jedem Telefon zu sehen, nicht nur auf schmalen. */
+.tl-when .grade {
+  vertical-align: -.15em;
+  width: auto;
+  min-width: 1.15rem;
+  padding: 0 .25rem;
+}
+.tl-act .multi { margin: 0; font-size: .6rem; }
+
+/* "Den habe ich schon gesehen - nur an einem anderen Termin." In der Leiste
+   sagt das der blaue Grund der Kachel (siehe .tl-act.seen-else); in den
+   Griffen steht es ausgeschrieben.
+
+   Erst stand dafuer ein gruenes Haekchen vor dem Namen. Das war einmal
+   richtig und einmal falsch: gelesen hat man es, aber es kostete Breite,
+   die dem Namen fehlte - "Boutique" und "Hana Lili" waren danach
+   angeschnitten. Eine Farbe kostet keine Buchstaben. */
+.seen-o-text { color: var(--gruen); font-weight: 650; }
+
+.tl-time { font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+.tl-bis { font-size: .9em; opacity: .85; }
+
+/* Kurze Sets. Ein Kasten ist so hoch, wie sein Konzert dauert - 15 Minuten
+   sind 28 Pixel, und darin stehen keine drei Zeilen mehr lesbar. Weggelassen
+   wird nach Rang: zuerst die Uhrzeit, denn die sagt das Raster links ohnehin
+   und die Lage des Kastens sagt sie ein zweites Mal. Was bleibt, ist das,
+   wofuer der Kasten da ist - der Name und die Bewertung. */
+.tl-act.kurz {
+  padding: .1rem .3rem;
+  gap: 0;
+  font-size: .64rem;
+  line-height: 1.1;
+}
+.tl-act.kurz .tl-time { display: none; }
+/* Auch die Notenkaestchen muessen mitgehen: sie sind 18 Pixel hoch, und in
+   einem 35-Pixel-Kasten (20 Minuten; mit Rahmen und Polster bleiben 26
+   Pixel innen) passt daneben keine ganze Namenszeile mehr. Gemessen wurde
+   der Name auf 9 statt 11 Pixel gequetscht. */
+.tl-act.kurz .grade,
+.tl-act.kurz .grade-p {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0 .2rem;
+  font-size: .56rem;
+}
+.tl-act.kurz .vcode { font-size: .56rem; }
+/* Die kuerzesten Sets: 15 Minuten sind 26 Pixel hoch.
+
+   Hier standen Name und Note NEBENEINANDER. Das sah aufgeraeumt aus und war
+   der Fehler: der Fuss nahm 44 der 98 Pixel Breite, fuer den Namen blieben
+   35 - "goldie 333" braucht 61. Der Name war damit das Einzige, was man
+   nicht mehr lesen konnte, und er ist das Wichtigste am Kasten.
+
+   Also wieder untereinander, und dafuer faellt das Spielort-Kuerzel weg:
+   der Name bekommt die volle Breite, und die beiden Zeilen (11 + 10 Pixel
+   plus Polster) passen in die 26. Wo der Auftritt ist, steht im Titel des
+   Kastens und in den Griffen. */
+/* Kein senkrechtes Polster mehr: 26 Pixel minus Rahmen lassen genau die
+   beiden Zeilen zu (11 fuer den Namen, 10 fuer die Note). Mit Polster wurde
+   der Name wieder gequetscht - gemessen an "goldie 333" und "Shingai (The
+   Noisettes)". */
+.tl-act.winzig { padding: 0 .3rem; }
+.tl-act.winzig .vcode { display: none; }
+.tl-act.winzig .multi { display: none; }
+
+.tl-name {
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.tl-act .grade { align-self: center; }
+
+/* ---------- Der naechste Act beim Wischen ----------
+   Schwebt ueber der Liste und folgt dem Finger von der Seite herein. Kein
+   Klickfang: waehrend der Geste wird nichts angetippt. */
+.swap-peek {
+  position: fixed;
+  z-index: 700;
+  pointer-events: none;
+  overflow: hidden;
+}
+.swap-peek .stop { opacity: .85; }
+.swap-peek .row { box-shadow: var(--shadow); }
+.swap-peek .stop-no { background: var(--ink-faint); }
+
+/* ---------- Griffe zu einem Auftritt (aus der Zeitleiste) ---------- */
+.tl-when { margin: 0 0 .6rem; font-size: .8rem; color: var(--ink-soft); }
+.tl-h { margin: .9rem 0 .35rem; font-size: .78rem; color: var(--ink-soft); }
+/* Drei Moeglichkeiten, von denen genau eine gilt - also ein Schalter, keine
+   drei Knoepfe, die auch gemeinsam an sein koennten. */
+.seg { display: flex; gap: 0; }
+.seg button {
+  flex: 1;
+  min-height: var(--tap);
+  padding: 0 .4rem;
+  border: 1px solid var(--line);
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: .78rem;
+  cursor: pointer;
+}
+.seg button:first-child { border-radius: 999px 0 0 999px; }
+.seg button:last-child { border-radius: 0 999px 999px 0; }
+.seg button + button { border-left: 0; }
+.seg button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* Die anderen Termine desselben Acts - eine Zeile je Auftritt, ganze Zeile
+   anfassbar, weil sie nur eines tut: dorthin springen. */
+.tl-alts { display: flex; flex-direction: column; gap: .25rem; }
+.tl-alt {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: .3rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: .8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.tl-alt-when { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-alt-where {
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-alt-where b { color: var(--ink); }
+.tl-alt-seen { color: var(--gruen); font-weight: 800; }
+.tl-alt-go { margin-left: auto; color: var(--accent); font-weight: 700; }
+
+.plan-warn {
+  margin: .5rem 0;
+  padding: .5rem .6rem;
+  border-radius: var(--r);
+  border: 1px solid var(--r4);
+  background: color-mix(in srgb, var(--r4) 12%, transparent);
+  font-size: .85rem;
+}
+/* Marke an einer Zeile, deren Termin sich geaendert hat. */
+.chg {
+  display: block;
+  margin-top: .15rem;
+  font-size: .8rem;
+  line-height: 1;
+  color: var(--r4);
+}
+.chg-removed { color: var(--r5); }
+.chg-added { color: var(--r1); }
+
+/* Kurz aufleuchten, wenn man aus der Aenderungsliste hierher springt. */
+@keyframes flash {
+  from { background: color-mix(in srgb, var(--accent) 30%, var(--bg-raised)); }
+  to { background: var(--bg-raised); }
+}
+.row.flash { animation: flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .row.flash { animation: none; outline: 2px solid var(--accent); }
+}
+
+/* Liste der Aenderungen. */
+.news-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem;
+  margin-bottom: .25rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.news-kind {
+  flex: 0 0 auto;
+  padding: .1rem .35rem;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font-size: .68rem;
+  font-weight: 700;
+}
+.news-moved .news-kind { background: var(--r4); color: var(--on-scale); }
+.news-added .news-kind { background: var(--r1); color: var(--on-scale); }
+.news-removed .news-kind { background: var(--r5); color: var(--on-scale); }
+.news-main { flex: 1; min-width: 0; font-size: .9rem; }
+.news-what { color: var(--ink-soft); font-size: .82rem; }
+
+/* Hinweis, dass ein alter Stand angezeigt wird. Muss auffallen: man plant
+   sonst nach Daten von letzter Woche. */
+.stale {
+  margin: .5rem .75rem 0;
+  padding: .55rem .7rem;
+  border-radius: var(--r);
+  border: 1px solid var(--r4);
+  background: color-mix(in srgb, var(--r4) 14%, transparent);
+  font-size: .85rem;
+}
+
+.plan-note {
+  margin: .4rem 0;
+  font-size: .8rem;
+  color: var(--ink-faint);
+}
+
+.plan-drop { margin-top: 1.4rem; }
+.plan-drop h3 {
+  margin: 0 0 .4rem;
+  font-size: .75rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.plan-drop ul { margin: 0; padding-left: 1.1rem; }
+.plan-drop li { font-size: .85rem; color: var(--ink-soft); }
+
+/* Stationen der Route: Nadelform mit Spitze nach unten, damit sie nicht mit
+   den runden Ortsmarkern und den runden Cluster-Blasen verwechselbar sind.
+   Start und Ziel tragen zusaetzlich ein Wort - eine Zahl allein sagt nicht,
+   wo der Abend anfaengt. */
+.route-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 52px;
+}
+.route-pin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: var(--accent);
+  border: 2px solid var(--bg-raised);
+  box-shadow: 0 2px 6px rgb(0 0 0 / .45);
+}
+.route-pin-no {
+  transform: rotate(45deg);
+  color: var(--accent-ink);
+  font: 700 14px/1 system-ui, sans-serif;
+}
+/* Die Beschriftung sitzt unter der Nadelspitze - im ungedrehten Wrapper,
+   damit sie nicht mitkippt. */
+.route-pin-tag {
+  position: absolute;
+  top: 36px;
+  padding: .08rem .28rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--bg-raised);
+  font: 700 9px/1.35 system-ui, sans-serif;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.route-pin.is-first {
+  background: var(--r1);
+  width: 36px; height: 36px;
+  margin-top: 0;
+}
+.route-pin.is-first .route-pin-no { color: var(--on-scale); font-size: 15px; }
+.route-pin.is-last { background: var(--r4); }
+.route-pin.is-last .route-pin-no { color: var(--on-scale); }
+
+.route-arrow {
+  display: block;
+  color: var(--accent);
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 0 3px var(--bg);
+}
+
+/* Ortskuerzel: zwei Buchstaben statt einer nackten Nadel. */
+.venue-code {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  border: 2px solid var(--accent);
+  color: var(--ink);
+  font: 700 12px/1 system-ui, sans-serif;
+  letter-spacing: .02em;
+  box-shadow: 0 1px 4px rgb(0 0 0 / .35);
+}
+/* Waehrend eine Route liegt, treten die Haeuser zurueck. */
+.map.route-on .venue-code { opacity: .38; }
+.map.route-on .marker-cluster div { opacity: .38; }
+
+/* Kartenfarben nach Uhrzeit: dieselbe Fuenferskala wie die eigene Note in
+   der Liste (.grade-N), damit "gruen = lohnt sich" ueberall dasselbe
+   bedeutet. Unbewertet und "nichts los" sind bewusst UNTERSCHIEDLICH blass,
+   nicht beide grau - sonst liesse sich auf den ersten Blick nicht
+   unterscheiden, ob dort gerade niemand spielt oder nur niemand bewertet
+   wurde. */
+.venue-code-r1 { background: var(--r1); border-color: var(--r1); color: var(--on-scale); }
+.venue-code-r2 { background: var(--r2); border-color: var(--r2); color: var(--on-scale); }
+.venue-code-r3 { background: var(--r3); border-color: var(--r3); color: var(--on-scale); }
+.venue-code-r4 { background: var(--r4); border-color: var(--r4); color: var(--on-scale); }
+.venue-code-r5 { background: var(--r5); border-color: var(--r5); color: var(--on-scale); }
+.venue-code-unrated { background: var(--ink-faint); border-color: var(--ink-faint); color: var(--on-scale); }
+.venue-code-off { opacity: .38; }
+
+/* Dasselbe fuer die Buendel: ohne Farbe muesste man erst hineinzoomen, um
+   zu sehen, ob sich der Kreis lohnt. Der Rand bleibt geringt, damit ein
+   Buendel weiter von einem einzelnen Haus zu unterscheiden ist. */
+.marker-cluster.mc-r1 div { background: var(--r1); color: var(--on-scale); }
+.marker-cluster.mc-r2 div { background: var(--r2); color: var(--on-scale); }
+.marker-cluster.mc-r3 div { background: var(--r3); color: var(--on-scale); }
+.marker-cluster.mc-r4 div { background: var(--r4); color: var(--on-scale); }
+.marker-cluster.mc-r5 div { background: var(--r5); color: var(--on-scale); }
+.marker-cluster.mc-unrated div { background: var(--ink-faint); color: var(--on-scale); }
+.marker-cluster.mc-off div { opacity: .45; }
+
+/* Das Herz haengt aussen an der Blase, nicht darin - innen waere neben zwei
+   Buchstaben kein Platz, und es soll auch am Buendel gleich aussehen. */
+.venue-code, .marker-cluster div { position: relative; }
+.venue-fav {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--accent);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .4);
+}
+
+.pop-code, .vcode {
+  display: inline-block;
+  min-width: 1.9em;
+  margin-right: .35rem;
+  padding: 0 .25rem;
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font: 700 .72rem/1.5 system-ui, sans-serif;
+  text-align: center;
+  letter-spacing: .03em;
+}
+.pop-code { background: var(--accent); color: var(--accent-ink); border: 0; }
+
+/* ---------- Spotify ---------- */
+
+.embed-wrap { margin-top: .4rem; }
+.embed-wrap iframe { width: 100%; height: 152px; border: 0; border-radius: 12px; }
+.embed-note { font-size: .75rem; color: var(--ink-faint); margin: .35rem 0 0; }
+
+/* Anspiel-Leiste am unteren Rand. Bleibt stehen, waehrend man weiterscrollt
+   und filtert - der Player laeuft dabei durch. */
+.player {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: 0;
+  z-index: 800;
+  padding: .4rem .6rem calc(.4rem + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 18px rgb(0 0 0 / .18);
+}
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .25rem;
+}
+.player-name {
+  /* Kein flex:1 mehr - der Platz gehoert jetzt der Notenskala. Der volle
+     Name steht ohnehin im Spotify-Feld darunter. */
+  flex: 0 1 auto;
+  max-width: 6.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+/* Notenskala in der Anspielleiste: runde Punkte auf einer Linie, die halben
+   Stufen kleiner dazwischen. Erbt von .rate alle Farben fuer "gewaehlt", nur
+   das Layout ist anders.
+
+   Doppelte Klasse (.rate.rate-mini), damit die Groessen unabhaengig von der
+   Reihenfolge im Stylesheet gewinnen: ".rate button" hat dieselbe
+   Spezifitaet, stand weiter unten, und machte aus den Kreisen 50 px hohe
+   Pillen. */
+.rate.rate-mini {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+  position: relative;
+  min-width: 0;
+  padding: 0 .2rem;
+}
+/* Die Linie, die die Skala als Skala lesbar macht. */
+.rate.rate-mini::before {
+  content: "";
+  position: absolute;
+  left: .9rem;
+  right: .9rem;
+  top: 50%;
+  height: 1px;
+  background: var(--line);
+}
+.rate.rate-mini button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--ink-soft);
+  font: 700 .78rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+/* Die sichtbaren Punkte sind klein, die Trefferflaeche darf das nicht sein:
+   dieses unsichtbare Feld macht sie 44 px hoch. */
+.rate.rate-mini button::after {
+  content: "";
+  position: absolute;
+  inset: -8px -3px;
+}
+.rate.rate-mini button.is-half {
+  width: 18px;
+  height: 18px;
+  font-size: .55rem;
+  border-style: dashed;
+  /* Ohne Fuellung: mit "background: var(--bg)" war der Punkt dunkler als die
+     Leiste selbst und sah aus wie ein Loch. */
+  background: transparent;
+}
+/* Die halben Stufen holen ihre Farbe sonst aus einer Regel fuer <b>, das es
+   hier nicht gibt. */
+.rate.rate-mini button[data-r="1.5"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--r1), var(--r2));
+  border-color: color-mix(in srgb, var(--r1), var(--r2));
+  border-style: solid;
+}
+.rate.rate-mini button[data-r="2.5"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--r2), var(--r3));
+  border-color: color-mix(in srgb, var(--r2), var(--r3));
+  border-style: solid;
+}
+.player-slot iframe {
+  width: 100%;
+  height: 80px;
+  border: 0;
+  border-radius: 10px;
+  display: block;
+}
+/* Damit die letzte Zeile nicht unter der Leiste verschwindet. */
+/* Gemessen: die Leiste ist mit Notenskala 142 px hoch. */
+body.has-player { padding-bottom: calc(env(safe-area-inset-bottom) + 9.5rem); }
+
+/* Kurzmeldung, etwa fuer die Warnung vor dem Verlassen. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.4rem + env(safe-area-inset-bottom));
+  z-index: 900;
+  transform: translate(-50%, .6rem);
+  max-width: min(90vw, 26rem);
+  padding: .55rem .9rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg-raised);
+  font-size: .85rem;
+  text-align: center;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transition: opacity .18s, transform .18s;
+  pointer-events: none;
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.toast-undo {
+  margin-left: .6rem;
+  padding: .15rem .5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+
+/* Schnellbewertung: sitzt unten, damit sie unter dem Daumen liegt. */
+.quick {
+  border: 0;
+  padding: 0;
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 90dvh;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.quick-wrap { padding: .8rem .8rem calc(.8rem + env(safe-area-inset-bottom)); }
+.quick-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.quick-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+/* Der Anlass ueber der Skala, wenn sie nach dem Konzert aufgeht. */
+.quick-sub { margin: -.2rem 0 .6rem; font-size: .8rem; color: var(--ink-soft); }
+.quick-extra {
+  display: flex;
+  gap: .4rem;
+  margin-top: .5rem;
+  flex-wrap: wrap;
+}
+
+/* Einstellungszeilen im Menue. */
+.opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .35rem 0;
+  font-size: .9rem;
+}
+.opt select {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: .85rem;
+  padding: .3rem .4rem;
+  min-height: var(--tap);
+}
+.opt input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }
+body.has-player .toast { bottom: calc(9.4rem + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: none; }
+}
+
+/* ---------- Detail ---------- */
+
+.detail {
+  width: min(34rem, 100%);
+  max-height: 88dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+@media (min-width: 40rem) {
+  .detail { margin: auto; border-radius: var(--r); }
+}
+/* [open] ist hier entscheidend, nicht Kosmetik.
+   Firefox fuer Android schliesst einen modalen Dialog beim Zurueck selbst.
+   Raeumt der Browser die Top-Layer-Ebene dabei nicht sofort ab, blieb mit
+   ".detail::backdrop" eine 55 % schwarze Flaeche ueber der ganzen Seite
+   stehen - das war der schwarze Bildschirm. Mit [open] kann der Backdrop
+   nicht ueberleben, egal wie der Browser sich verhaelt. */
+dialog[open]::backdrop { background: rgb(0 0 0 / .55); }
+dialog:not([open]) { display: none; }
+dialog:not([open])::backdrop { background: transparent; }
+
+.d-wrap { padding: 1rem 1rem 1.5rem; }
+.d-head { display: flex; gap: .5rem; align-items: start; }
+.d-title { margin: 0; font-size: 1.2rem; line-height: 1.25; overflow-wrap: anywhere; }
+.d-sub { color: var(--ink-soft); font-size: .85rem; margin-top: .2rem; }
+.d-close { margin-left: auto; }
+
+.d-section { margin-top: 1.1rem; }
+.d-section > h3 {
+  margin: 0 0 .4rem;
+  font-size: .75rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* Sieben Stufen: die beiden Zwischennoten stehen schmaler zwischen den
+   ganzen Noten, damit man auf einen Blick sieht, dass sie dazwischen liegen
+   und keine eigene Stufe im Filter sind. */
+.rate {
+  display: grid;
+  grid-template-columns: 1fr .34fr 1fr .34fr 1fr 1fr 1fr;
+  gap: .25rem;
+}
+.rate-note {
+  margin: .4rem 0 0;
+  font-size: .72rem;
+  color: var(--ink-faint);
+}
+.rate button {
+  display: grid;
+  gap: .1rem;
+  min-height: calc(var(--tap) + 6px);
+  padding: .3rem .1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.rate b { font-size: 1.05rem; font-weight: 700; line-height: 1; }
+.rate small { font-size: .6rem; line-height: 1.1; hyphens: auto; }
+.rate button[aria-pressed="true"] { color: var(--on-scale); }
+.rate button[data-r="1"][aria-pressed="true"] { background: var(--r1); border-color: var(--r1); }
+.rate button[data-r="2"][aria-pressed="true"] { background: var(--r2); border-color: var(--r2); }
+.rate button[data-r="3"][aria-pressed="true"] { background: var(--r3); border-color: var(--r3); }
+.rate button[data-r="4"][aria-pressed="true"] { background: var(--r4); border-color: var(--r4); }
+.rate button[data-r="5"][aria-pressed="true"] { background: var(--r5); border-color: var(--r5); }
+
+/* Zwischennoten klein DAZWISCHEN: die Flaeche des Knopfes verschwindet, nur
+   eine kleine Zahl bleibt zwischen den ganzen Noten stehen.
+
+   Der Knopf behaelt trotzdem die volle Hoehe der Reihe - sichtbar klein,
+   aber mit der ganzen Spalte als Trefferflaeche. Ein Knopf, der nur so gross
+   ist wie die Zahl, waere auf dem Handy nicht zu treffen. Der Text
+   ("sehr gut bis gut") steht im aria-label und im Titel; auf dieser Breite
+   waere er ohnehin nicht lesbar. */
+.rate button.is-half {
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.rate button.is-half small { display: none; }
+.rate button.is-half b {
+  padding: .1rem .16rem;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  color: var(--ink-faint);
+  font-size: .6rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.rate button.is-half[aria-pressed="true"] b {
+  border-style: solid;
+  color: var(--on-scale);
+}
+.rate button[data-r="1.5"][aria-pressed="true"] b {
+  background: color-mix(in srgb, var(--r1), var(--r2));
+  border-color: color-mix(in srgb, var(--r1), var(--r2));
+}
+.rate button[data-r="2.5"][aria-pressed="true"] b {
+  background: color-mix(in srgb, var(--r2), var(--r3));
+  border-color: color-mix(in srgb, var(--r2), var(--r3));
+}
+
+/* Laeuft der Abgleich oder nicht - das muss man sehen, ohne den Text zu
+   lesen. */
+.sync-on { color: var(--r1); }
+.sync-off { color: var(--r4); }
+.sync-on::before, .sync-off::before {
+  content: "●";
+  margin-right: .35rem;
+}
+
+.pop-actions { margin-top: .5rem; }
+.pop-actions button {
+  min-height: 36px;
+  padding: 0 .6rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #fff;
+  color: #1b1a20;
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dot { width: .6rem; height: .6rem; border-radius: 999px; display: inline-block; }
+.dot-gruen { background: var(--gruen); }
+
+.detail textarea {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: .6rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  resize: vertical;
+}
+.saved { font-size: .75rem; color: var(--gruen); margin-top: .3rem; min-height: 1rem; }
+
+.d-img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--r);
+  background: var(--bg-sunken);
+}
+
+.bio { font-size: .9rem; color: var(--ink-soft); white-space: pre-wrap; }
+
+.links { display: flex; flex-wrap: wrap; gap: .4rem; }
+.links a {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font-size: .85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.links a:hover { border-color: var(--accent); color: var(--accent); }
+
+.slots { list-style: none; margin: 0; padding: 0; }
+.slots li {
+  display: flex;
+  gap: .5rem;
+  align-items: baseline;
+  padding: .4rem 0;
+  border-top: 1px solid var(--line);
+  font-size: .9rem;
+}
+.slots time { font-variant-numeric: tabular-nums; font-weight: 650; }
+/* Die Spielzeit in Minuten - die Zahl, nach der gefragt war. */
+.slot-len {
+  flex: none;
+  padding: 0 .35rem;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.slots button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+/* Der Haken je Auftritt. Rund und ohne Wort, damit er neben "Karte" nicht
+   wie ein zweiter Textknopf aussieht - und weil die Frage hier "war ich
+   DA?" lautet, nicht "kenne ich die?". Steht NACH .slots button, sonst
+   gewinnt dessen hoehere Spezifitaet. */
+.slots .slot-seen {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink-faint);
+  font-size: .9rem;
+}
+/* Nur die Haken duerfen nach rechts schieben - steht "Karte" daneben, soll
+   die Luecke vor den Haken sein, nicht zwischen ihnen. */
+.slot-marks {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+.slots .slot-marks ~ button { margin-left: .35rem; }
+/* .slots button schiebt sonst auch INNERHALB der Marken nach rechts und
+   reisst eine Luecke zwischen den beiden Haken auf. */
+.slots .slot-marks button { margin-left: 0; }
+.slots .slot-seen.on {
+  background: var(--gruen);
+  border-color: var(--gruen);
+  color: #fff;
+}
+/* Der Haken des Teams: umrandet statt gefuellt, wie Note und Favorit der
+   anderen. Kein Knopf - was jemand anders abgehakt hat, nimmt auch nur
+   diese Person zurueck. */
+.slot-seen-p {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--gruen);
+  border-radius: 999px;
+  color: var(--gruen);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+/* ---------- Fuss ---------- */
+
+.foot {
+  padding: 1rem .75rem calc(1rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  color: var(--ink-faint);
+  font-size: .75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+}
+.foot-note { margin-left: auto; }
+
+/* ---------- Menue ---------- */
+
+.menu-list { display: grid; gap: .35rem; }
+.menu-list button {
+  min-height: var(--tap);
+  padding: 0 .8rem;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-sunken);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.menu-list button:hover { border-color: var(--accent); color: var(--accent); }
+.menu-list button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.menu-note { margin: .5rem 0 0; font-size: .78rem; color: var(--ink-faint); }
+
+#theme-icon { font-size: 1.15rem; line-height: 1; }
+
+/* ---------- Cluster ---------- */
+
+/* Die mitgelieferten Clusterfarben sind Gruen/Gelb/Orange - genau die Toene
+   der Notenskala, also verwechselbar.
+
+   Lila gefuellt waren sie aber auch falsch: dann sahen sie genauso aus wie
+   die numerierten Stationen der Route, und man konnte nicht erkennen, welche
+   Zahl "so viele Haeuser" und welche "hierhin als Erstes" heisst. Die Karte
+   benutzt deshalb zwei klar getrennte Formen:
+
+     rund und hell mit Ring  = ein Ort oder mehrere Orte
+     Nadel, gefuellt         = eine Station DEINER Route
+
+   Die Cluster gehoeren also zur Ortsfamilie: gleiche Form wie ein
+   Ortskuerzel, nur mit Doppelring als Zeichen fuer "mehrere". */
+.marker-cluster-small,
+.marker-cluster-medium,
+.marker-cluster-large { background: transparent; }
+.marker-cluster-small div,
+.marker-cluster-medium div,
+.marker-cluster-large div {
+  background: var(--bg-raised);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px color-mix(
+    in srgb, var(--accent) 45%, transparent), 0 1px 4px rgb(0 0 0 / .3);
+  color: var(--accent);
+  font: 700 12px/26px system-ui, sans-serif;
+}
+
+.linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Vorschlag vs. eigene Entscheidung: bewusst UNTERSCHIEDLICH dargestellt.
+   Die eigene Ampel faerbt den Rand, ein Vorschlag nur diesen kleinen
+   Punkt - sonst verwischt, was Maschine und was Mensch entschieden hat. */
+.hint {
+  display: inline-block;
+  width: .45rem;
+  height: .45rem;
+  border-radius: 999px;
+  margin-left: .35rem;
+  vertical-align: .1em;
+}
+.hint-ja   { background: var(--gruen); }
+.hint-nein { background: var(--ink-faint); }
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: baseline;
+  padding: .5rem .6rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  font-size: .85rem;
+  color: var(--ink-soft);
+}
+.suggestion b { color: var(--ink); font-weight: 650; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Schmale Telefone ----------
+
+   Gemessen bei 360 und 320 CSS-Pixeln: Titel und sechs Symbole zusammen
+   sind breiter als der Bildschirm, und weil nichts nachgibt, wird die
+   ganze SEITE breiter - dann verrutscht alles waagerecht, auch die
+   Tagesleiste, und am rechten Rand fehlt ein Stueck. Hier gibt deshalb
+   nach, was nachgeben kann: die Symbole werden schmaler, das Polster
+   kleiner, der Titel notfalls gekuerzt.
+
+   Die Beruehrungsflaechen bleiben 44 px HOCH - schmaler heisst nicht
+   kleiner zu treffen, weil der Daumen senkrecht mehr Spielraum braucht. */
+@media (max-width: 26rem) {
+  .top { padding-left: .5rem; padding-right: .5rem; }
+  .top-row { gap: .3rem; }
+  /* 33 px mal sechs, dazu Polster und Abstand: bei 360 bleiben 140 px fuer
+     den Titel, der 129 braucht. Er steht also ganz da - erst darunter
+     (320 px und schmaler) kuerzt er, und das ist die richtige Reihenfolge:
+     lieber ein Wort ansehen muessen als eine verrutschte Seite. */
+  .icon-btn { min-width: 33px; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  /* Der Plan-Kopf frisst auf einem kurzen Bildschirm die halbe Hoehe, bevor
+     die Zeitleiste ueberhaupt anfaengt. Er bleibt vollstaendig, wird aber
+     enger gesetzt - dasselbe gilt fuer die Erklaerung darunter. */
+  .plan { padding-left: .5rem; padding-right: .5rem; }
+  .plan-head { padding: .45rem .5rem; }
+  .plan-opts { gap: .35rem .6rem; font-size: .8rem; }
+  .plan-opts select { font-size: .8rem; min-height: 32px; }
+  .plan-actions { margin-top: .45rem; }
+  #plan-time .menu-note { font-size: .73rem; }
+  /* Gehoert zur schmaleren Spur, die app.js hier setzt (tlLane): die
+     Parallelitaet ist der Sinn dieser Ansicht, und bei zwei sichtbaren
+     Spalten sieht man sie nicht. */
+  .tl-act { font-size: .68rem; }
+  .tl-alt { font-size: .76rem; }
+}
+
+/* ---------- Archiv ---------- */
+
+/* Im Archiv verliert die Kopfzeile alles, was auf den laufenden Abend zielt:
+   Tage, Filter, Suche, Karte, Plan, Filterspeicher. Ansicht und Menue
+   bleiben - ueber das Menue kommt man auch wieder heraus. */
+body.archive .days:not(#arch-tabs),
+body.archive .filters,
+body.archive #btn-search, body.archive #btn-map,
+body.archive #btn-plan, body.archive #btn-filters { display: none !important; }
+
+.top-badge {
+  flex: none;
+  padding: .1rem .5rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.archive { padding-bottom: 4rem; }
+.arch-tools { margin-top: 1rem; }
+.arch-lead { margin: 0 0 .5rem; font-size: .9rem; color: var(--ink-soft); }
+.arch-lead b { color: var(--ink); }
+
+/* Kacheln: die grosse Zahl zuerst, die Bezeichnung klein darunter. Vier
+   nebeneinander auf dem Rechner, zwei auf dem Telefon. */
+.arch-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: .5rem;
+}
+.tile {
+  padding: .7rem .6rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  text-align: center;
+}
+.tile b {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.tile b small { font-size: .85rem; color: var(--ink-faint); font-weight: 600; }
+.tile-text b { font-size: 1.15rem; padding-top: .2rem; }
+.tile span { font-size: .72rem; color: var(--ink-soft); }
+
+.arch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: .6rem;
+  margin-top: .6rem;
+}
+.arch-box {
+  padding: .7rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  min-width: 0;
+}
+.arch-h {
+  margin: 0 0 .5rem;
+  font-size: .75rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.arch-names { margin: 0; display: flex; flex-wrap: wrap; gap: .3rem .35rem; align-items: center; font-size: .9rem; }
+.arch-names .tag b { color: var(--ink); margin-left: .15rem; }
+/* Ein Act-Name, der die Kuenstlerkarte oeffnet - Textknopf, keine Pille. */
+.arch-act {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.arch-act:hover { color: var(--accent); }
+
+/* Balken: Beschriftung, Balken, Zahl. Der Balken ist ein SVG, dessen
+   Rechteck seine Breite als Attribut traegt - siehe bar() in app.js. */
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) 1fr 2rem;
+  align-items: center;
+  gap: .5rem;
+  font-size: .82rem;
+  margin: .2rem 0;
+}
+.bar-l { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar-svg { display: block; width: 100%; height: .6rem; border-radius: 3px; background: var(--bg-sunken); }
+.bar-svg rect { fill: var(--accent); }
+.bar-svg.r1 rect { fill: var(--r1); }
+.bar-svg.r2 rect { fill: var(--r2); }
+.bar-svg.r3 rect { fill: var(--r3); }
+.bar-svg.r4 rect { fill: var(--r4); }
+.bar-svg.r5 rect { fill: var(--r5); }
+
+/* Nachbewertung: eine Karte je Act. Fertige bekommen einen gruenen Rand,
+   damit man beim Durchscrollen sieht, wo man noch nicht war. */
+.nach-list { display: grid; gap: .5rem; margin-top: .6rem; }
+.nach {
+  padding: .65rem .75rem .7rem;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--r);
+  background: var(--bg-raised);
+}
+.nach.done { border-left-color: var(--r1); }
+.nach-head { display: grid; gap: .1rem; }
+.nach-name { display: flex; align-items: center; gap: .2rem; flex-wrap: wrap; font-size: 1rem; }
+.nach-name .arch-act { text-decoration: none; font-weight: 700; }
+.nach-heart { color: var(--accent); font-size: .9rem; }
+.nach-sub { font-size: .8rem; color: var(--ink-soft); }
+.nach-when { font-size: .8rem; color: var(--ink-faint); }
+.nach-wer { font-size: .72rem; }
+.nach-opts { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+/* Ein Haken als Pille: echte Checkbox darin, damit Tastatur und
+   Bildschirmleser sie als das erkennen, was sie ist. */
+.ck {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 36px;
+  padding: 0 .7rem 0 .5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--ink-soft);
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.ck input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
+.ck:has(input:checked) { border-color: var(--accent); color: var(--ink); background: var(--bg-raised); }
+.nach-price { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .5rem; }
+.nach-price-l { font-size: .8rem; color: var(--ink-soft); margin-right: .15rem; }
+.chip-price { min-height: 32px; padding: 0 .6rem; font-size: .8rem; }
+.tag-c { background: var(--bg-sunken); color: var(--ink); border: 1px solid var(--line); }
+.tag-p { border-color: var(--accent); color: var(--accent); }
+
+/* Der Bericht: ein Blatt, auf dem Bildschirm mit Rand und Schatten, im
+   Druck ohne beides. Schrift bewusst etwas kleiner als in der App - das
+   ist ein Dokument, keine Bedienoberflaeche. */
+.report {
+  margin-top: .75rem;
+  padding: 1.2rem 1.1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  font-size: .88rem;
+}
+.rep-head { border-bottom: 2px solid var(--accent); padding-bottom: .6rem; margin-bottom: .8rem; }
+.rep-kicker { margin: 0; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.rep-head h2 { margin: .1rem 0 .2rem; font-size: 1.45rem; line-height: 1.15; }
+.rep-sub { margin: 0; color: var(--ink-soft); }
+.rep-sec { margin-top: 1rem; break-inside: avoid; }
+.rep-sec h3 {
+  margin: 0 0 .4rem;
+  font-size: .78rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: .2rem;
+}
+.rep-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.rep-top, .rep-list { margin: 0; padding-left: 1.6rem; }
+.rep-top li, .rep-list li { margin: 0 0 .45rem; break-inside: avoid; }
+.rep-top li::marker { font-weight: 700; color: var(--accent); }
+.rep-name { font-weight: 700; }
+.rep-name small { font-weight: 400; color: var(--ink-faint); }
+.rep-grade { margin-left: .15rem; }
+.rep-grade .grade { vertical-align: -.1em; }
+.grade-0 { background: var(--bg-sunken); color: var(--ink-faint); }
+.rep-meta { display: block; color: var(--ink-soft); font-size: .8rem; }
+.rep-two .rep-meta, .rep-list .rep-meta { display: inline; margin-left: .3rem; }
+.rep-commit { display: inline-flex; flex-wrap: wrap; gap: .25rem; margin-top: .15rem; vertical-align: middle; }
+.rep-note { display: block; font-size: .8rem; color: var(--ink-soft); font-style: italic; margin-top: .1rem; }
+.rep-names { margin: 0; display: flex; flex-wrap: wrap; gap: .3rem .7rem; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.rep-table th { text-align: left; font-weight: 700; color: var(--ink-faint); padding: .2rem .35rem; border-bottom: 1px solid var(--line); }
+.rep-table td { padding: .25rem .35rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rep-table tr { break-inside: avoid; }
+.rep-foot { margin-top: 1rem; font-size: .72rem; color: var(--ink-faint); border-top: 1px solid var(--line); padding-top: .4rem; }
+
+/* ---------- Druck ----------
+   Nur der Bericht kommt aufs Papier. Die Farben werden HELL erzwungen, egal
+   wie die App gerade aussieht: Browser drucken Hintergruende nicht, und
+   helle Schrift der dunklen Ansicht stuende sonst unsichtbar auf Weiss.
+   Steht am Ende der Datei, damit es die Umschaltbloecke oben ueberstimmt. */
+@media print {
+  @page { size: A4; margin: 14mm 13mm; }
+  /* Drei Selektoren, weil die Dunkel-Umschaltung oben drei Wege hat: die
+     Systemvorgabe greift ueber :root:not([data-theme="light"]) - zwei
+     Stufen Spezifitaet -, und ein blosses :root verloere dagegen. Beim
+     ersten Versuch stand genau deshalb dunkler Text auf dunklem Blatt. */
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
+    --bg: #fff; --bg-top: #fff; --bg-raised: #fff; --bg-sunken: #eee;
+    --ink: #111; --ink-soft: #333; --ink-faint: #555; --line: #bbb;
+    --accent: #5730ce; --accent-ink: #fff;
+    --r1: #237032; --r2: #4b7a0a; --r3: #94560a; --r4: #b53d0c; --r5: #b02525;
+    --on-scale: #fff; --shadow: none;
+  }
+  html, body { background: #fff !important; color: #111; }
+  body { padding: 0; font-size: 11pt; }
+  .top, .foot, .toast, .player, .swipe, .swap-peek, dialog, .stale, .status,
+  #list, #map, #mapbar, #news, #plan, .arch-tools, #arch-tabs { display: none !important; }
+  main { min-height: 0; }
+  body.archive #archive { display: block !important; padding: 0; }
+  body.archive #arch-ueberblick, body.archive #arch-nach { display: none !important; }
+  body.archive #arch-bericht { display: block !important; }
+  .report { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; font-size: 10.5pt; }
+  .grade, .bar-svg, .bar-svg rect, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .arch-act { text-decoration: none; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+}

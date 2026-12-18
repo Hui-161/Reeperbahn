@@ -14,7 +14,7 @@
  * fetch sofort fehl und der Cache greift; bei schlechtem Empfang bricht der
  * Timeout nach 2,5 s ab.
  */
-const V = 'rbf26-v44';
+const V = 'rbf26-v45';
 const TIMEOUT_MS = 2500;
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'team.js', 'plan.js', 'archive.js',
@@ -33,7 +33,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== V).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('rbf26-v') && k !== V).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

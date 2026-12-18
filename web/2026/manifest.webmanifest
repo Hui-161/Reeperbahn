@@ -1,0 +1,13 @@
+{
+  "name": "Reeperbahn 2026 — Archiv",
+  "short_name": "RBF 26 Archiv",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#12111c",
+  "theme_color": "#12111c",
+  "lang": "de",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

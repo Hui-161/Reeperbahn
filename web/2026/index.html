@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reeperbahn 2026</title>
+<meta name="description" content="Eigener Timetable für das Reeperbahn Festival 2026 — Genre-Filter, Favoriten, private Notizen, Karte.">
+<!-- Die Farbe der Statusleiste. Muss zu --bg-top in style.css passen, sonst
+     geht die Leiste des Telefons nahtlos in die App über und man erkennt
+     Uhrzeit, Empfang und Akku nicht mehr. Diese beiden gelten, bis app.js
+     die gewählte Ansicht kennt; danach setzt applyTheme() sie aus --bg-top. -->
+<meta name="theme-color" content="#1c1a2b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e0d8f4" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.css">
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.Default.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-row">
+    <h1>Reeperbahn <span>2026</span></h1>
+    <!-- Steht nur im Archiv-Modus da: die Kopfzeile verliert dann Tage und
+         Filter, und irgendetwas muss sagen, warum. -->
+    <span id="top-archive" class="top-badge" hidden>Archiv</span>
+    <div class="top-actions">
+      <button id="btn-search" class="icon-btn" aria-label="Suche" title="Suche">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+      </button>
+      <button id="btn-map" class="icon-btn" aria-label="Karte" title="Karte" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 1 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      </button>
+      <button id="btn-plan" class="icon-btn" aria-label="Abendplan"
+              title="Abendplan" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17"
+          height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg>
+      </button>
+      <button id="btn-theme" class="icon-btn" aria-label="Ansicht wechseln">
+        <svg id="theme-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+      </button>
+      <button id="btn-filters" class="icon-btn" aria-label="Gespeicherte Filter"
+              aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path
+          d="M6 3.5h12v17l-6-4-6 4z"/></svg>
+      </button>
+      <button id="btn-menu" class="icon-btn" aria-label="Menü" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <form id="searchbar" class="searchbar" hidden role="search" onsubmit="return false">
+    <input id="q" type="search" placeholder="Künstler:in, Genre, Spielort…"
+           autocomplete="off" autocorrect="off" spellcheck="false"
+           enterkeyhint="search" aria-label="Suchen">
+    <button type="button" id="q-clear" class="icon-btn" aria-label="Suche schließen">✕</button>
+  </form>
+
+  <nav id="days" class="days" aria-label="Festivaltage"></nav>
+
+  <!-- Ersetzt die Tagesleiste im Archiv-Modus. Dieselben Pillen wie die
+       Tage, damit der Kopf nicht anders aussieht als sonst. -->
+  <nav id="arch-tabs" class="days" hidden aria-label="Archiv">
+    <button type="button" class="day" data-atab="ueberblick" aria-selected="true">Überblick</button>
+    <button type="button" class="day" data-atab="nach" aria-selected="false">Nachbewertung</button>
+    <button type="button" class="day" data-atab="bericht" aria-selected="false">Bericht</button>
+  </nav>
+
+  <div class="filters">
+    <!-- Steht VORN und bleibt beim Scrollen der Leiste stehen: der Ausweg
+         aus einem zu engen Filter muss erreichbar sein, ohne erst nach
+         rechts zu wischen. Nur ein Zeichen, damit er wenig Platz nimmt. -->
+    <button id="f-reset" class="chip chip-ghost icon-chip" hidden
+            aria-label="Filter zurücksetzen" title="Filter zurücksetzen">↺</button>
+    <button id="f-fav" class="chip chip-fav" aria-pressed="false">
+      <span class="heart" aria-hidden="true">♥</span> Favoriten
+    </button>
+    <button id="f-rate" class="chip">Bewertet</button>
+    <button id="f-seen" class="chip" aria-pressed="false">✓ Gesehen</button>
+    <button id="f-team" class="chip" aria-pressed="false" hidden>Beide</button>
+    <button id="f-genre" class="chip">Genres</button>
+    <button id="f-venue" class="chip">Spielorte</button>
+  </div>
+
+  <!-- Ersetzt die Filter, solange die Karte offen ist - die wirken sich
+       dort ohnehin nicht aus. Faerbt die Spielorte stattdessen nach der
+       eigenen Bewertung der Acts, die dort zu einer Uhrzeit spielen. -->
+  <div id="maptime" class="maptime" hidden>
+    <button type="button" id="maptime-now" class="chip" aria-pressed="true">Jetzt</button>
+    <input type="time" id="maptime-time" aria-label="Uhrzeit auf der Karte">
+    <span id="maptime-legend" class="maptime-legend"></span>
+  </div>
+
+  <div id="genrebox" class="genrebox" hidden></div>
+  <div id="ratebox" class="genrebox" hidden></div>
+  <div id="venuebox" class="genrebox" hidden></div>
+
+  <div id="filterbox" class="genrebox filterbox" hidden>
+    <div id="filterlist" class="filterlist"></div>
+    <form id="filtersave" class="filtersave" onsubmit="return false">
+      <input id="filtername" type="text" maxlength="32" placeholder="Diesen Filter speichern als …"
+             autocomplete="off" aria-label="Name für den Filter">
+      <button type="button" id="filtersave-go" class="chip">Speichern</button>
+    </form>
+    <p class="menu-note" id="filterhint"></p>
+  </div>
+</header>
+
+<main>
+  <p id="stale" class="stale" role="status" hidden></p>
+  <p id="status" class="status" role="status">Lade Programm…</p>
+  <div id="list" class="list"></div>
+  <div id="map" class="map" hidden></div>
+
+  <!-- Fader unter der Karte: eine Fahrt durch den Festivalabend. Liegt
+       bewusst UNTER der Karte und nicht darüber, damit er den Hinweis auf
+       OpenStreetMap in der Ecke nicht verdeckt. -->
+  <div id="mapbar" class="mapbar" hidden>
+    <span class="mapbar-clock">
+      <b id="mapbar-day"></b> <b id="mapbar-time">—</b>
+    </span>
+    <input type="range" id="mapfader" min="0" max="1439" step="5" value="0"
+           aria-label="Uhrzeit auf der Karte">
+  </div>
+
+  <section id="news" class="plan" hidden aria-label="Änderungen am Programm">
+    <div class="plan-head">
+      <p class="menu-note" id="news-meta"></p>
+    </div>
+    <div id="news-body"></div>
+  </section>
+
+  <section id="plan" class="plan" hidden aria-label="Abendplan">
+    <div class="plan-head">
+      <div class="plan-opts">
+        <!-- Voreinstellung: Note bis 3, 30 Minuten Spielzeit, 10 Minuten
+             Überschneidung. So sieht ein Festivalabend tatsächlich aus —
+             man schaut auch mal kurz rein und geht weiter. -->
+        <label>Noten bis
+          <select id="plan-max">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+          </select>
+        </label>
+        <!-- Ersatzwert: die Quelle nennt für 568 der 575 Auftritte eine
+             echte Endzeit, und mit der rechnet der Plan. Hier steht nur,
+             womit gerechnet wird, wo keine dasteht. -->
+        <label title="Ersatzwert für Auftritte ohne Endzeit — sonst rechnet der Plan mit der echten Spielzeit.">Spielzeit
+          <select id="plan-set"
+            title="Ersatzwert für Auftritte ohne Endzeit — sonst rechnet der Plan mit der echten Spielzeit.">
+            <option value="30" selected>30 min</option>
+            <option value="40">40 min</option>
+            <option value="50">50 min</option>
+          </select>
+        </label>
+        <label title="Wie viele Minuten des laufenden Konzerts darf ein Wechsel kosten?">Überschneidung
+          <select id="plan-ovl">
+            <option value="0">aus</option>
+            <option value="5">≠ 5 min</option>
+            <option value="10" selected>≠ 10 min</option>
+            <option value="15">≠ 15 min</option>
+            <option value="20">≠ 20 min</option>
+            <option value="30">≠ 30 min</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="plan-fav" checked> Favoriten mitnehmen</label>
+        <label id="plan-team-wrap" hidden><input type="checkbox" id="plan-team" checked>
+          Team-Treffer bevorzugen</label>
+      </div>
+      <div class="plan-actions">
+        <button type="button" id="plan-map" class="chip">Route auf der Karte</button>
+        <button type="button" id="plan-ics" class="chip">Als Kalender</button>
+        <button type="button" id="plan-timeline" class="chip"
+          aria-pressed="false">Zeitleiste</button>
+      </div>
+    </div>
+    <div id="plan-body"></div>
+    <div id="plan-time" class="timeline" hidden></div>
+  </section>
+
+  <!-- Archiv: was vom Festival bleibt. Drei Reiter, alle drei werden bei
+       jedem Aufbau gefuellt - der Bericht muss auch dann stehen, wenn man
+       aus dem Menue heraus druckt und gerade ein anderer Reiter offen ist. -->
+  <section id="archive" class="plan archive" hidden aria-label="Archiv">
+    <div id="arch-ueberblick"></div>
+    <div id="arch-nach" hidden></div>
+    <div id="arch-bericht" hidden></div>
+  </section>
+</main>
+
+<dialog id="detail" class="detail" aria-label="Details"></dialog>
+
+<dialog id="menu" class="detail" aria-label="Menü">
+  <div class="d-wrap">
+    <div class="d-head">
+      <h2 class="d-title">Menü</h2>
+      <button class="icon-btn d-close" data-close aria-label="Schließen">✕</button>
+    </div>
+
+    <div class="d-section">
+      <h3>Ansicht</h3>
+      <div class="menu-list">
+        <button type="button" data-theme-set="system">Systemvorgabe folgen</button>
+        <button type="button" data-theme-set="light">Immer hell</button>
+        <button type="button" data-theme-set="dark">Immer dunkel</button>
+      </div>
+    </div>
+
+    <div class="d-section">
+      <h3>Wischen</h3>
+      <p class="menu-note">Aus. Bewertet wird in der Anspielleiste — dafür
+      braucht es keine Geste. Wer es trotzdem will, schaltet es hier ein.</p>
+      <label class="opt"><input type="checkbox" id="sw-on">
+        Wischen auf Künstlerzeilen</label>
+      <label class="opt">Nach links wischen
+        <select id="sw-left">
+          <option value="seen" selected>als gesehen markieren</option>
+          <option value="fav">als Favorit merken</option>
+          <option value="rate5">Note 5 — gar nicht</option>
+          <option value="off">nichts tun</option>
+        </select>
+      </label>
+      <label class="opt">Nach rechts wischen
+        <select id="sw-right">
+          <option value="quick" selected>Bewertung wählen</option>
+          <option value="fav">als Favorit merken</option>
+          <option value="rate1">Note 1 — sehr gut</option>
+          <option value="off">nichts tun</option>
+        </select>
+      </label>
+      <label class="opt">Weite bis zum Auslösen
+        <select id="sw-dist">
+          <option value="48">kurz</option>
+          <option value="72" selected>mittel</option>
+          <option value="104">lang</option>
+        </select>
+      </label>
+      <p class="menu-note">Nach dem Wischen erscheint kurz „Zurücknehmen“.</p>
+    </div>
+
+    <div class="d-section">
+      <h3>Archiv</h3>
+      <p class="menu-note">Nach dem Festival: Zahlen, eine Nachbewertung der
+      gesehenen Acts und ein druckbarer Bericht. Die Liste bleibt darunter
+      erhalten — der Schalter blendet nur um.</p>
+      <label class="opt"><input type="checkbox" id="arch-on"> Archiv-Modus</label>
+      <div class="menu-list">
+        <button type="button" id="m-arch-json">Archiv sichern (JSON)</button>
+        <button type="button" id="m-arch-xlsx">Archiv als Excel-Datei (XLSX)</button>
+        <button type="button" id="m-arch-print">Bericht als PDF drucken</button>
+      </div>
+      <p class="menu-note">Die Excel-Datei entsteht im Browser, ohne Server.
+      Für die PDF öffnet sich der Druckdialog — dort „Als PDF speichern“
+      wählen.</p>
+    </div>
+
+    <div class="d-section">
+      <h3>Meine Auswahl</h3>
+      <div class="menu-list">
+        <button type="button" id="m-export">Auswahl sichern (JSON)</button>
+        <button type="button" id="m-import">Datei laden</button>
+        <button type="button" id="m-plan">Abendplan öffnen</button>
+        <button type="button" id="m-news">Änderungen am Programm</button>
+        <button type="button" id="m-refresh">Line-up jetzt abgleichen</button>
+        <button type="button" id="m-seen">Gesehen-Liste exportieren (CSV)</button>
+      </div>
+      <p class="menu-note" id="m-stats"></p>
+    </div>
+
+    <div class="d-section">
+      <h3>Team</h3>
+      <div class="menu-list">
+        <button type="button" id="m-sync" hidden>Jetzt abgleichen</button>
+        <button type="button" id="m-team-new" >Team einrichten (online)</button>
+        <button type="button" id="m-team-join">Einem Team beitreten</button>
+        <button type="button" id="m-team-share" hidden>Beitrittslink kopieren</button>
+        <button type="button" id="m-team-leave" hidden>Team verlassen</button>
+        <button type="button" id="m-partner">Datei von Partner:in laden</button>
+        <button type="button" id="m-partner-clear" hidden>Partner:in entfernen</button>
+      </div>
+      <p class="menu-note" id="m-team-note"></p>
+      <p class="menu-note" id="m-partner-note">
+        Noch keine Partner-Datei geladen. Beide exportieren ihre Auswahl über
+        „Auswahl sichern“ und schicken sie sich zu — danach stehen die
+        Markierungen beider Seiten nebeneinander.
+      </p>
+    </div>
+  </div>
+</dialog>
+
+<!-- Wischanzeige: EIN Element fuer alle Zeilen, wird beim Wischen hinter die
+     jeweilige Zeile gelegt. So bleibt das Listenmarkup unveraendert - ein
+     Huellelement pro Zeile haette alle CSS-Regeln und Tests mitgerissen. -->
+<div id="swipe" class="swipe" hidden aria-hidden="true">
+  <span class="swipe-icon"></span>
+  <span class="swipe-text"></span>
+</div>
+
+<!-- Schnellbewertung nach dem Wischen nach rechts. Eigener Dialog, damit die
+     Zurueck-Geste ihn wie jede andere Ebene schliesst. -->
+<dialog id="quick" class="quick" aria-label="Schnell bewerten">
+  <div class="quick-wrap">
+    <div class="quick-head">
+      <span class="quick-name" id="quick-name"></span>
+      <button type="button" class="icon-btn" data-close
+              aria-label="Schließen">✕</button>
+    </div>
+    <p class="quick-sub" id="quick-sub" hidden></p>
+    <div class="rate" id="quick-rate"></div>
+    <div class="quick-extra">
+      <button type="button" id="quick-fav" class="chip" aria-pressed="false">
+        <span class="heart" aria-hidden="true">♥</span> Favorit</button>
+      <button type="button" id="quick-clear" class="chip chip-ghost">
+        Note entfernen</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Was in der Zeitleiste auf einen Act hin aufgeht. Bewusst NICHT die
+     Detailkarte: dort steht Biografie, Bild und Team - hier geht es um die
+     vier Griffe, die man mitten im Abend braucht. -->
+<dialog id="tlmenu" class="quick" aria-label="Auftritt">
+  <div class="quick-wrap">
+    <div class="quick-head">
+      <span class="quick-name" id="tl-name"></span>
+      <button type="button" class="icon-btn" data-close aria-label="Schließen">✕</button>
+    </div>
+    <p class="tl-when" id="tl-when"></p>
+    <div class="quick-extra" id="tl-top"></div>
+    <div class="rate" id="tl-rate"></div>
+    <h4 class="tl-h">Im Abendplan</h4>
+    <div class="seg" id="tl-plan"></div>
+    <p class="menu-note" id="tl-plan-note"></p>
+    <!-- Die anderen Termine desselben Acts, zum Anspringen. -->
+    <div id="tl-more" hidden></div>
+  </div>
+</dialog>
+
+<!-- Waehrend des Wischens im Abendplan: der naechste parallele Act schiebt
+     sich von der Seite herein wie an einem Rad. Liegt ausserhalb des Plans,
+     damit ein Neuaufbau ihn nicht mitten in der Geste wegzieht. -->
+<div id="swap-peek" class="swap-peek" hidden aria-hidden="true"></div>
+
+<!-- Anspiel-Leiste: liegt ausserhalb von #list, damit sie ein render()
+     ueberlebt und beim Weiterscrollen weiterspielt. -->
+<div id="player" class="player" hidden>
+  <div class="player-head">
+    <span class="player-name" id="player-name"></span>
+    <!-- Bewerten, waehrend man hoert - ohne Umweg ueber einen Dialog.
+         Dieselben data-r-Knoepfe wie in der Detailansicht, nur rund und
+         ohne Beschriftung; in der Leiste ist kein Platz fuer "sehr gut". -->
+    <div class="rate rate-mini" id="player-rate"></div>
+    <button type="button" class="icon-btn" id="player-close"
+            aria-label="Player schließen">✕</button>
+  </div>
+  <div id="player-slot" class="player-slot"></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="foot">
+  <span id="meta"></span>
+  <input id="file" type="file" accept="application/json,.json" hidden>
+<input id="file-partner" type="file" accept="application/json,.json" hidden>
+  <span class="foot-note">Private Auswahl, nur auf diesem Gerät gespeichert.</span>
+</footer>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/leaflet/leaflet.markercluster.js"></script>
+<script src="plan.js"></script>
+<script src="archive.js"></script>
+<script src="xlsx.js"></script>
+<script src="team.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

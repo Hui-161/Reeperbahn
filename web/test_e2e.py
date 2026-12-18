@@ -3847,6 +3847,36 @@ with sync_playwright() as p:
           pg20.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
     ctx20.close()
 
+    # --- Eingefrorenes Archiv 2026 unter /2026/ ---
+    # Dieselbe Adresse, also derselbe Browser-Speicher: was auf der Hauptseite
+    # abgehakt wurde, muss im Archiv ankommen. Und es geht als Archiv auf,
+    # auch wenn die Hauptseite ihren eigenen Schalter aus hat.
+    ctx21 = b.new_context(viewport={"width": 390, "height": 844}, locale="de-DE")
+    pg21 = ctx21.new_page()
+    err21 = []
+    pg21.on("pageerror", lambda e: err21.append(str(e)))
+    f404 = []
+    pg21.on("response", lambda r: f404.append(r.url)
+            if r.status == 404 and "127.0.0.1" in r.url else None)
+    pg21.goto(BASE + "/", wait_until="load")
+    pg21.wait_for_selector(".row", timeout=20000)
+    pg21.evaluate(seed18)
+    pg21.evaluate("() => localStorage.setItem('rbf26.archive', 'false')")
+    pg21.goto(BASE + "/2026/", wait_until="load")
+    pg21.wait_for_selector("#archive:not([hidden]) .tile", timeout=20000)
+    tiles21 = dict(pg21.evaluate("""() => [...document.querySelectorAll('.tile')]
+      .map(t => [t.querySelector('span').textContent.trim(), t.querySelector('b').textContent.trim()])"""))
+    check("/2026/ geht als Archiv auf und liest die Haken der Hauptseite",
+          tiles21.get("Konzerte") == "5" and tiles21.get("Acts gesehen") == "4", str(tiles21))
+    check("/2026/ lädt nur eigene Dateien, ohne 404 und ohne JS-Fehler",
+          not f404 and not err21, str((f404 + err21)[:3]))
+    check("Die Team-API des Archivs zeigt auf die Wurzel",
+          pg21.evaluate("() => typeof TEAM_API !== 'undefined' && TEAM_API") == "/api/team")
+    pg21.goto(BASE + "/", wait_until="load")
+    pg21.wait_for_selector(".row", timeout=20000)
+    check("Die Hauptseite bleibt dabei die Liste", pg21.locator("#list").is_visible())
+    ctx21.close()
+
     real = [e for e in errors if "openstreetmap" not in e.lower()
             and "tile" not in e.lower() and "ERR_" not in e
             and e not in csp]

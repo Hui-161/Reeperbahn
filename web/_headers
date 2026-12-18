@@ -28,6 +28,10 @@
 /team.js
   Cache-Control: no-cache
 
+# Das eingefrorene Archiv 2026: aendert sich nicht mehr, soll aber nie gemischt ankommen.
+/2026/*
+  Cache-Control: no-cache
+
 # Programmdaten aendern sich taeglich.
 /data/*
   Cache-Control: public, max-age=300, must-revalidate
