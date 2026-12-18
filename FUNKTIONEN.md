@@ -9,7 +9,7 @@ ist in der Vorschau schon eingebaut (siehe README, Abschnitt „Die App 2027“)
 - Kürzel der Spielorte aus zwei Zeichen, auf Karte und Zeitleiste.
 - Programmliste nach Tagen, nach Uhrzeit sortiert, eine Stunde je Block.
 
-## Unbedingt (14)
+## Unbedingt (13)
 
 | Funktion | Herkunft |
 |---|---|
@@ -42,7 +42,7 @@ ist in der Vorschau schon eingebaut (siehe README, Abschnitt „Die App 2027“)
 | Gemeinsame Zeitleiste | neu |
 | Rückblick am Morgen danach | neu |
 
-## Weniger wichtig (7)
+## Weniger wichtig (8)
 
 Filter nach Spielort, gespeicherte Filter, Archiv mit Kennzahlen und Nachbewertung, Kapazität und
 Barrierefreiheit am Spielort, eigener Standort auf der Karte, „besser oder schlechter als erwartet“,
