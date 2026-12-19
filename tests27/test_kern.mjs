@@ -1,5 +1,6 @@
 /* Prueft die Rechnung der App 2027 ohne Browser.  node tests27/test_kern.mjs */
-import { eimer, notenText, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
+import fs from 'node:fs';
+import { eimer, notenText, stufe, ortsKuerzel, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
          hinweisVorjahr } from '../web/2027/js/kern.js';
 
 let fails = 0;
@@ -53,6 +54,14 @@ ok('Vorjahr: Note, gesehen und Einsatz stehen im Hinweis',
    h.text === '2026 dabei · Note 1,5 · gesehen · Vorverkauf · Ticket bis 30 €', h.text);
 ok('Vorjahr: dabei, aber nie bewertet',
    hinweisVorjahr(data.acts[2], { rate: {}, seen: [], commit: {} }).text === '2026 dabei · ohne Note');
+
+ok('Stufe: jede der sieben Noten hat ihre eigene', [1, 1.5, 2, 2.5, 3, 4, 5].map(stufe).join() === '1,15,2,25,3,4,5' && stufe(0) === '');
+const orte26 = JSON.parse(fs.readFileSync('web/2026/data/lineup.json', 'utf8')).venues;
+const kz = ortsKuerzel(orte26);
+ok('Kürzel: zwei Zeichen je Spielort, keines doppelt',
+   kz.length === orte26.length && kz.every((c) => /^[A-Z0-9ÄÖÜ]{2}$/.test(c)) && new Set(kz).size === kz.length, kz.slice(0, 8).join(' '));
+ok('Kürzel bleiben gleich, wenn ein neues Haus dazukommt',
+   ortsKuerzel([...orte26, { n: 'Zzz Neues Haus' }]).slice(0, orte26.length).join() === kz.join());
 
 console.log('\n' + (fails ? `FEHLGESCHLAGEN: ${fails}` : 'ALLE PRUEFUNGEN BESTANDEN'));
 process.exit(fails ? 1 : 0);

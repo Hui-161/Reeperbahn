@@ -75,3 +75,26 @@ export function jetzt(tage, now = new Date()) {
   const tag = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return tage.includes(tag) ? { tag, min } : null;
 }
+
+/* Die Programmliste: Auftritte nach Tag und Uhrzeit, mit einer Ueberschrift je
+   Stunde - das Vorbild ist die Liste der App 2026. `acts` ist die Menge der
+   Act-Kennungen, die Suche und Filter uebrig lassen; `tag` null heisst alle
+   Tage. Auftritte ohne Uhrzeit stehen am Ende ihres Tages. */
+export function programm(data, tag, acts) {
+  const zeilen = [];
+  for (const sh of data.shows) {
+    const act = data.acts[sh.a];
+    if ((tag && sh.d !== tag) || !acts.has(act.id)) continue;
+    const z = spielzeit(sh, sh.d);
+    zeilen.push({ sh, act, start: z ? z.start : Infinity, ende: z ? z.ende : null });
+  }
+  zeilen.sort((x, y) => String(x.sh.d).localeCompare(String(y.sh.d)) || (x.start - y.start)
+    || x.act.n.localeCompare(y.act.n));
+  let kopf = null;
+  for (const e of zeilen) {
+    const k = `${e.sh.d}|${e.start === Infinity ? 'offen' : Math.floor(e.start / 60)}`;
+    e.kopf = k !== kopf ? { tag: e.sh.d, stunde: e.start === Infinity ? null : Math.floor(e.start / 60) % 24 } : null;
+    kopf = k;
+  }
+  return zeilen;
+}

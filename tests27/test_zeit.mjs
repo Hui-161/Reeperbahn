@@ -1,7 +1,7 @@
 /* Prueft die Zeitleiste gegen das Programm 2026 - 578 echte Auftritte.
    node tests27/test_zeit.mjs */
 import fs from 'node:fs';
-import { festMinute, uhr, auswahl, leiste, jetzt } from '../web/2027/js/zeit.js';
+import { festMinute, uhr, auswahl, leiste, jetzt, programm, spielzeit } from '../web/2027/js/zeit.js';
 
 let fails = 0;
 const ok = (name, cond, extra = '') => {
@@ -62,6 +62,25 @@ ok('Jetzt: am Festivalabend um 21:15', JSON.stringify(jetzt(data.days, new Date(
 ok('Jetzt: um 00:30 des Folgetags läuft noch der Abend',
    JSON.stringify(jetzt(data.days, new Date(y, m - 1, d + 1, 0, 30))) === JSON.stringify({ tag: TAG, min: 1470 }));
 ok('Jetzt: außerhalb des Festivals nichts', jetzt(data.days, new Date(y, 0, 5, 20, 0)) === null);
+
+/* Programmliste */
+const alleIds = new Set(data.acts.map((a) => a.id));
+const P = programm(data, TAG, alleIds);
+ok('Programm: alle Auftritte des Tages, nach Uhrzeit aufsteigend',
+   P.length === data.shows.filter((s) => s.d === TAG).length && P.every((e, i) => i === 0 || P[i - 1].start <= e.start));
+const koepfe = P.filter((e) => e.kopf);
+ok('Programm: eine Überschrift je Stunde, keine doppelt',
+   koepfe.length >= 8 && new Set(koepfe.map((e) => e.kopf.stunde)).size === koepfe.length
+   && P.every((e) => e.start === Infinity || e.kopf === null || Math.floor(e.start / 60) % 24 === e.kopf.stunde),
+   koepfe.map((e) => e.kopf.stunde).join(' '));
+ok('Programm: nach Mitternacht steht hinter 23 Uhr, nicht am Anfang',
+   koepfe.findIndex((e) => e.kopf.stunde === 0) > koepfe.findIndex((e) => e.kopf.stunde === 23));
+const PA = programm(data, null, alleIds);
+ok('Programm über alle Tage: Tage in Reihenfolge, jeder Tag beginnt mit einer Überschrift',
+   PA.length === data.shows.length && PA.every((e, i) => i === 0 || PA[i - 1].sh.d <= e.sh.d)
+   && data.days.every((d) => PA.find((e) => e.sh.d === d).kopf.tag === d));
+ok('Programm: nur die Acts, die Suche und Filter übrig lassen',
+   programm(data, TAG, new Set([P[0].act.id])).every((e) => e.act.id === P[0].act.id));
 
 console.log('\n' + (fails ? `FEHLGESCHLAGEN: ${fails}` : 'ALLE PRUEFUNGEN BESTANDEN'));
 process.exit(fails ? 1 : 0);

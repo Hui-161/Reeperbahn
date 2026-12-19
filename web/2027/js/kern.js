@@ -7,6 +7,8 @@ export const NOTEN = [[1, 'sehr gut'], [1.5, 'sehr gut bis gut'], [2, 'gut'],
 /* 1,5 zaehlt in Farbe und Filter zur 1, 2,5 zur 2. */
 export const eimer = (r) => Math.floor(+r) || 0;
 export const notenText = (r) => (r ? String(r).replace('.', ',') : '');
+/* Jede der sieben Noten hat ihre eigene Farbe (Wunsch von Lars): '1', '15', '2', '25', '3', '4', '5'. */
+export const stufe = (r) => (+r ? String(+r).replace('.', '') : '');
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -80,4 +82,67 @@ export function hinweisVorjahr(act, alt) {
   return { jahr, note, gesehen, einsatz,
            text: [`${jahr} dabei`, note ? `Note ${notenText(note)}` : 'ohne Note',
                   gesehen ? 'gesehen' : null, ...einsatz].filter(Boolean).join(' · ') };
+}
+
+/* Zwei Zeichen je Spielort, fuer Karte und Zeitleiste. Unveraendert aus der
+   App 2026 uebernommen, damit dieselben Haeuser dieselben Kuerzel tragen. */
+const CODE_SKIP = new Set([
+  'club', 'bar', 'hall', 'halle', 'theater', 'kirche', 'saal', 'haus',
+  'restaurant', 'cafe', 'café', 'kiez', 'hamburg', 'st', 'der', 'die', 'das',
+  'den', 'dem', 'und', 'im', 'am', 'an', 'in', 'zur', 'zum', 'auf', 'the',
+  'of', 'bei', 'beim', 'von', 'vor', 'kleine', 'grosse', 'große', 'neue',
+]);
+
+export function ortsKuerzel(venues) {
+  const words = (n) => String(n || '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/).filter(Boolean);
+
+  /* Kandidaten in der Reihenfolge, in der sie versucht werden. */
+  function candidates(name) {
+    const all = words(name);
+    const sig = all.filter((w) => !CODE_SKIP.has(w.toLowerCase()));
+    const use = sig.length ? sig : all;
+    const out = [];
+
+    /* Nebenraeume heissen "Haus / Raum" ("Mojo Club / Mojo Jazz Café").
+       Dann ist der Anfangsbuchstabe des Hauses plus der des ERSTEN eigenen
+       Wortes des Raumes das sprechendste Kuerzel: MJ, nicht MM. */
+    const parts = String(name || '').split('/');
+    if (parts.length >= 2) {
+      const head = words(parts[0]).filter((w) => !CODE_SKIP.has(w.toLowerCase()));
+      const seen = new Set(words(parts[0]).map((w) => w.toLowerCase()));
+      const tail = words(parts.slice(1).join(' '))
+        .filter((w) => !seen.has(w.toLowerCase())
+                       && !CODE_SKIP.has(w.toLowerCase()));
+      if (head[0] && tail[0]) out.push(head[0][0] + tail[0][0]);
+    }
+
+    if (use.length >= 2) out.push(use[0][0] + use[1][0]);
+    if (use[0] && use[0].length >= 2) out.push(use[0].slice(0, 2));
+    if (use[0]) {
+      // Erster Buchstabe plus jeder weitere Buchstabe desselben Wortes -
+      // "Molotow" ergibt so MO, ML, MT, MW ...
+      for (const c of use[0].slice(1)) out.push(use[0][0] + c);
+    }
+    if (all.length >= 2) out.push(all[0][0] + all[1][0]);
+    if (use[0]) for (let d = 2; d <= 9; d++) out.push(use[0][0] + d);
+    return out.map((c) => c.toUpperCase());
+  }
+
+  // Nach Namen sortiert vergeben, nicht nach Array-Position: dann bleibt ein
+  // Kuerzel gleich, auch wenn das Line-up neue Haeuser dazwischenschiebt.
+  const order = venues.map((v, i) => [i, v])
+    .filter(([, v]) => v)
+    .sort((a, b) => String(a[1].n).localeCompare(String(b[1].n), 'de'));
+
+  const codes = [];
+  const taken = new Set();
+  for (const [i, v] of order) {
+    let code = candidates(v.n).find((c) => !taken.has(c));
+    if (!code) code = 'X' + (taken.size % 10);      // sollte nie eintreten
+    taken.add(code);
+    codes[i] = code;
+  }
+  return codes;
 }

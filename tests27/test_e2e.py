@@ -7,7 +7,7 @@ Die Erwartungen werden aus dem Programm berechnet, nicht festgeschrieben:
 es waechst ueber das Jahr, und kein Test darf am Datum haengen.
 """
 from playwright.sync_api import sync_playwright
-import json, os, sys, time, urllib.request
+import json, os, re, sys, time, urllib.request
 
 BASE = os.environ.get("BASE_URL", "http://127.0.0.1:8898")
 APP = BASE + "/2027/"
@@ -91,6 +91,12 @@ with sync_playwright() as p:
     weiter_per_taste = h() == acts[2]["n"]
     pg.keyboard.press("ArrowLeft"); pg.wait_for_timeout(150)
     check("Pfeiltasten tun dasselbe", weiter_per_taste and h() == B["n"])
+    mit_bio = pg.evaluate("() => !!document.querySelector('#hoeren .bio')")
+    check("Im Durchhören steht der Text zum Act gleich darunter",
+          mit_bio == bool(next(a_ for a_ in acts if a_["n"] == h()).get("bio")))
+    breiten = pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#hoeren [data-r]')].map(b => [b.dataset.r, Math.round(b.getBoundingClientRect().width)]))")
+    check("Die Noten 4 und 5 sind so schmal wie die Zwischennoten",
+          abs(breiten["4"] - breiten["1.5"]) <= 2 and abs(breiten["5"] - breiten["1.5"]) <= 2 and breiten["1"] > breiten["4"] * 1.8, str(breiten))
     pg.click("#hoeren [data-fav]"); pg.wait_for_timeout(150)
     check("Favorit im Durchhören hält den Player nicht an",
           pg.get_attribute("#hoeren [data-fav]", "aria-pressed") == "true" and pg.locator("#hoeren iframe").count() == 1
@@ -131,6 +137,18 @@ with sync_playwright() as p:
           and pg.locator(f'.act[data-id="{C["id"]}"] .note').inner_text() == "4")
     pg.click(f'.act[data-id="{C["id"]}"] .act-noten [data-r="4"]'); pg.wait_for_timeout(200)
     check("Derselbe Tipp noch einmal nimmt die Note zurück",
+          pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
+    # Nach dem nächsten Öffnen ist die Skala an einem bewerteten Act weg; ändern geht über den Act.
+    pg.click(f'.act[data-id="{C["id"]}"] .act-noten [data-r="2"]'); pg.wait_for_timeout(200)
+    check("Gleich nach dem Bewerten bleibt die Skala stehen",
+          pg.locator(f'.act[data-id="{C["id"]}"] .act-noten').count() == 1)
+    offen(pg)
+    check("Nach dem nächsten Öffnen ist sie weg, die Note steht an der Karte",
+          pg.locator(f'.act[data-id="{C["id"]}"] .act-noten').count() == 0
+          and pg.locator(f'.act[data-id="{C["id"]}"] .note').inner_text() == "2")
+    pg.locator(f'.act[data-id="{C["id"]}"] .act-text').click(); pg.wait_for_selector("#detail[open]")
+    pg.click('#detail [data-r="2"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    check("Ändern geht weiter über den Tipp auf den Act",
           pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
     check("Alle angekündigten Acts stehen da, alphabetisch", pg.locator(".act").count() == N
           and pg.locator(".act h2").first.inner_text().strip() == A["n"], f"{pg.locator('.act').count()} von {N}")
@@ -257,6 +275,48 @@ with sync_playwright() as p:
     check("Sie beginnt mit den Noten 2026 in einem eigenen Speicher - rbf27 bleibt leer",
           pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27probe.rate'))") == noten
           and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None)
+    # --- Programmliste nach dem Vorbild 2026: Tage, Uhrzeit, eine Stunde je Block ---
+    pg.click('.tabs [data-sicht="liste"]'); pg.wait_for_selector("#liste .stunde")
+    pg.click(f'#ordnung [data-ltag="{TAG}"]'); pg.wait_for_timeout(300)
+    zeilen = pg.evaluate("""() => [...document.querySelectorAll('#liste > *')].map((e) => e.classList.contains('stunde')
+      ? { kopf: e.textContent.trim() } : { zeit: e.querySelector('.act-zeit b') ? e.querySelector('.act-zeit b').textContent : '',
+          text: e.querySelector('.act-text p').textContent })""")
+    koepfe = [z["kopf"] for z in zeilen if "kopf" in z]
+    check("Programmliste: alle Auftritte des Tages, mit einer Überschrift je Stunde",
+          sum(1 for z in zeilen if "zeit" in z) == sum(1 for s_ in alt["shows"] if s_["d"] == TAG)
+          and len(koepfe) >= 8 and len(set(koepfe)) == len(koepfe) and all(" Uhr" in k_ for k_ in koepfe), str(koepfe[:4]))
+    ok_block = True; stunde = None
+    for z in zeilen:
+        if "kopf" in z: stunde = z["kopf"].split("·")[1].strip().split(" ")[0]
+        elif z["zeit"] and stunde.isdigit() and int(z["zeit"][:2]) != int(stunde): ok_block = False
+    check("Jeder Auftritt steht im Block seiner Stunde", ok_block)
+    check("Der Spielort steht mit vollem Namen da, ohne Kürzel",
+          any(alt["venues"][am_tag[0]["v"]]["n"] in z.get("text", "") for z in zeilen))
+    doppelt = next((alt["acts"][s_["a"]] for s_ in am_tag if sum(1 for x in alt["shows"] if x["a"] == s_["a"] and not x["tbd"]) > 1), None)
+    WT = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    import datetime as _d
+    dtage = []
+    for x in sorted((x for x in alt["shows"] if alt["acts"][x["a"]]["id"] == doppelt["id"] and not x["tbd"]), key=lambda x: x["t"]):
+        w = WT[_d.date.fromisoformat(x["d"]).weekday()]
+        if w not in dtage: dtage.append(w)
+    nmal = sum(1 for x in alt["shows"] if alt["acts"][x["a"]]["id"] == doppelt["id"] and not x["tbd"])
+    marke_ = pg.locator(f'#liste .act[data-id="{doppelt["id"]}"] .mal').first.inner_text().strip()
+    check("Wer mehrfach spielt, trägt die Marke mit Anzahl und Tagen, etwa „2× Fr Sa“",
+          marke_ == f"{nmal}× {' '.join(dtage)}" if len(dtage) > 1
+          else re.fullmatch(rf"{nmal}× {dtage[0]}( \d\d:\d\d){{{nmal}}}", marke_) is not None, marke_)
+    bew = next(i for i in noten if pg.locator(f'#liste .act[data-id="{i}"]').count())
+    check("Ein schon bewerteter Act zeigt keine Skala mehr, ein offener schon",
+          pg.locator(f'#liste .act[data-id="{bew}"] .act-noten').count() == 0 and pg.locator("#liste .act-noten").count() > 0)
+    farben = pg.evaluate("""() => { const f = {}; for (const e of document.querySelectorAll('#liste .note')) {
+      const cs = getComputedStyle(e); f[e.textContent.trim()] = [cs.backgroundColor, cs.color]; } return f; }""")
+    check("Jede Note hat ihre eigene Farbe; die 2 ist gelb mit dunkler Schrift",
+          len({v[0] for v in farben.values()}) == len(farben) >= 4 and farben.get("2", [""])[0] == "rgb(245, 196, 0)"
+          and farben["2"][1] == "rgb(23, 19, 31)", str(farben))
+    pg.click('#ordnung [data-ordnung="name"]'); pg.wait_for_timeout(300)
+    check("A–Z schaltet auf die Acts nach Name um", pg.locator("#liste .stunde").count() == 0
+          and pg.locator("#liste .act").count() == len(alt["acts"]))
+    pg.click('#ordnung [data-ordnung="zeit"]'); pg.wait_for_timeout(300)
+
     pg.click("#tab-zeit"); pg.wait_for_selector("#zeit-tage .chip")
     pg.click(f'[data-tag="{TAG}"]'); pg.wait_for_selector(".zeit-act")
     check("Die Leiste zeigt genau die Auftritte mit Note bis 3", pg.locator(".zeit-act").count() == erwartet,
@@ -279,6 +339,12 @@ with sync_playwright() as p:
             const dritte = [...document.querySelectorAll('.zeit-act')].map(e => e.getBoundingClientRect())
               .filter(r => r.left > 36 + 2 * 90).sort((x, y) => x.left - y.left)[0];
             return Math.abs(a.top - b.top) < 4 && (!dritte || dritte.right <= innerWidth); }"""))
+    check("Das Feld der Zeitleiste scrollt nicht senkrecht - daran blieb der Finger hängen",
+          pg.evaluate("""() => { const f = document.querySelector('#zeit-feld');
+            return getComputedStyle(f).overflowY === 'hidden' && f.scrollHeight - f.clientHeight; }""") is not False)
+    check("In der Zeitleiste steht das Kürzel des Spielorts, der volle Name im Titel",
+          pg.evaluate("""() => [...document.querySelectorAll('.zeit-act:not(.kurz)')].every((e) =>
+            /^[A-Z0-9ÄÖÜ?]{1,2}$/.test(e.querySelector('.zeit-ort b').textContent) && e.title.split(' · ').length === 3)"""))
     check("Die Seite selbst läuft nicht seitlich über - nur das Feld scrollt",
           pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
     erster = pg.locator(".zeit-act").first
@@ -313,7 +379,7 @@ with sync_playwright() as p:
       const r = e.getBoundingClientRect();
       return { orte: (e.dataset.orte || e.dataset.ort).split(',').map(Number), buendel: e.classList.contains('buendel'),
                zustand: [...e.classList].find((c) => /^ort-/.test(c)).slice(4), text: e.firstChild ? e.firstChild.textContent.trim() : '',
-               zahl: e.querySelector('small') ? +e.querySelector('small').textContent : 1,
+               zahl: e.classList.contains('buendel') ? +e.querySelector('small').textContent : 1,
                x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })"""
     bild = pg.evaluate(GEZEICHNET)
     check("Jeder Spielort mit Koordinaten steht genau einmal auf der Karte, einzeln oder im Bündel",
@@ -344,9 +410,10 @@ with sync_playwright() as p:
         b_ = next(e for e in pg.evaluate(GEZEICHNET) if ziel["v"] in e["orte"])
         pg.mouse.click(b_["x"], b_["y"]); pg.wait_for_timeout(900)
     check("Ein Tipp auf ein Bündel zoomt hinein, bis der Spielort einzeln dasteht", zp.count() == 1)
-    check("Am Spielort des bewerteten Acts steht die Note als Zahl im Punkt",
-          zustand(ziel["v"]).startswith("r") and zp.inner_text().strip()[:1].isdigit(),
-          f'{zustand(ziel["v"])} „{zp.inner_text()}“')
+    kz = pg.evaluate("(i) => document.querySelector(`.ort[data-ort='${i}']`).firstChild.textContent.trim()", ziel["v"])
+    check("Im Punkt steht das Kürzel des Spielorts, die Note als kleine Zahl daran",
+          zustand(ziel["v"]).startswith("r") and len(kz) == 2 and zp.locator("small").inner_text().strip()[:1].isdigit(),
+          f'{kz} mit Note {zp.locator("small").inner_text()}')
     zp.click(force=True); pg.wait_for_selector("#ort:not([hidden])")
     check("Ein Tipp auf den Punkt zeigt, was dort läuft",
           alt["venues"][ziel["v"]]["n"] in pg.inner_text("#ort h2")
@@ -356,7 +423,7 @@ with sync_playwright() as p:
     pg.click('#detail [data-r="5"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     jetzt_noten[str(alt["acts"][ziel["a"]]["id"])] = 5
     check("Eine neue Note färbt den Punkt sofort um",
-          zp.get_attribute("class").split("ort-")[-1] == zustand(ziel["v"]) and zustand(ziel["v"]) in ("r5", "r4", "r3", "r2", "r1"),
+          re.search(r"ort-(\w+)", zp.get_attribute("class")).group(1) == zustand(ziel["v"]) and zustand(ziel["v"]) in ("r5", "r4", "r3", "r2", "r1"),
           f'{zp.get_attribute("class")} gegen {zustand(ziel["v"])}')
     check("Die Karte füllt den Bildschirm ohne seitliches Scrollen",
           pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#karte-feld').getBoundingClientRect().height > 250"))

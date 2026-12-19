@@ -342,3 +342,64 @@ body.hat-player .toast { bottom: calc(14rem + env(safe-area-inset-bottom)); }
   position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; display: grid; place-items: center;
   border-radius: 999px; background: var(--tinte); color: var(--bg); font-size: .6rem; font-weight: 700;
 }
+
+/* ---------- Notenfarben: jede der sieben Noten hat ihre eigene ----------
+   Wunsch von Lars: 1 knalliges Lila, 1,5 Gruen, 2 Gelb, 2,5 Orange, 3 Rot,
+   4 Dunkelblau, 5 Schwarz. --nf ist die Flaeche, --nt die Schrift darauf;
+   alle Paare liegen ueber 4,5 Kontrast. Die Zahl steht immer dabei. */
+.n-1, .noten button[data-r="1"] { --nf: #c026d3; --nt: #ffffff; }
+.n-15, .noten button[data-r="1.5"] { --nf: #1f7a35; --nt: #ffffff; }
+.n-2, .noten button[data-r="2"] { --nf: #f5c400; --nt: #17131f; }
+.n-25, .noten button[data-r="2.5"] { --nf: #f08a1c; --nt: #17131f; }
+.n-3, .noten button[data-r="3"] { --nf: #c81e1e; --nt: #ffffff; }
+.n-4, .noten button[data-r="4"] { --nf: #1e3a8a; --nt: #ffffff; }
+.n-5, .noten button[data-r="5"] { --nf: #000000; --nt: #ffffff; }
+.note[class*="n-"] { background: var(--nf); color: var(--nt); }
+/* Schwarz und Dunkelblau gehen in der dunklen Ansicht im Grund unter: ein feiner heller Rand haelt sie sichtbar. */
+.note.n-5, .note.n-4, .ort.n-5, .ort.n-4 { box-shadow: 0 0 0 1px var(--tinte-blass); }
+.note.fremd[class*="n-"] { background: var(--flaeche); color: var(--tinte); border-color: var(--nf); }
+.act[class*=" n-"], .zeit-act[class*=" n-"] { border-left-color: var(--nf); }
+.noten button[aria-pressed="true"][data-r] { background: var(--nf); border-color: var(--nf); color: var(--nt); }
+.noten button[aria-pressed="true"][data-r] small { color: var(--nt); }
+.ort[class*=" n-"] { background: var(--nf); color: var(--nt); }
+
+/* 4 und 5 so schmal wie die Zwischennoten: dorthin geht man selten. */
+.noten { grid-template-columns: 1fr .4fr 1fr .4fr 1fr .4fr .4fr; }
+.noten .schmal small { display: none; }
+.noten .schmal b { font-size: .8rem; }
+
+/* ---------- Programmliste ---------- */
+.ordnung { margin-bottom: .5rem; }
+.ordnung [data-ordnung] { margin-left: auto; }
+.ordnung [data-ordnung] + [data-ordnung] { margin-left: 0; }
+.stunde {
+  position: sticky; top: var(--kopf, 0px); z-index: 3; margin: .5rem 0 0; padding: .35rem .25rem .2rem;
+  background: var(--bg); font-size: .8rem; font-weight: 700; color: var(--tinte-blass); letter-spacing: .03em;
+}
+.act.termin { grid-template-columns: 3.4rem 1fr auto auto; align-items: start; }
+.act-zeit { display: grid; font-variant-numeric: tabular-nums; padding-top: .1rem; }
+.act-zeit b { font-size: 1rem; }
+.act-zeit small { font-size: .72rem; color: var(--tinte-blass); }
+.mal {
+  margin-left: .3rem; padding: 0 .25rem; border: 1px solid var(--linie); border-radius: 4px;
+  font-size: .68rem; font-weight: 700; color: var(--tinte-blass); vertical-align: .1em;
+}
+
+/* Karte: das Kuerzel steht im Punkt, die Note als kleine Marke daran. */
+.ort { position: relative; font-size: .62rem; letter-spacing: .02em; }
+.ort small {
+  position: absolute; right: -7px; top: -7px; min-width: 15px; height: 15px; padding: 0 2px; display: grid; place-items: center;
+  border-radius: 999px; background: var(--tinte); color: var(--bg); font-size: .58rem; font-weight: 700;
+}
+.ort-offen { font-size: .62rem; }
+.ort.buendel { font-size: .85rem; }
+.zeit-ort b { font-weight: 700; color: var(--tinte-weich); }
+.hoeren .bio { margin-top: .25rem; }
+
+/* Die Zeitleiste hakte beim Hoch- und Runterscrollen: das Feld war wegen der
+   untersten Stundenmarke 6 Pixel hoeher als sein Rahmen und damit selbst
+   senkrecht scrollbar. Der Finger blieb daran haengen, statt die Seite zu
+   bewegen. Senkrecht scrollt hier nur die Seite. */
+.zeit-feld { overflow-y: hidden; overscroll-behavior-x: contain; }
+.zeit-flaeche { margin-bottom: 1rem; }
+.mal { display: inline-block; white-space: nowrap; }

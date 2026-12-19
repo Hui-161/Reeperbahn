@@ -1,9 +1,9 @@
 /* Reeperbahn 2027 - Oberflaeche. Gerechnet wird in kern.js, gespeichert in
    speicher.js, abgeglichen in team.js. Kein Build-Schritt. */
-import { NOTEN, eimer, notenText, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
+import { NOTEN, eimer, notenText, stufe, ortsKuerzel, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
-import { leiste, uhr, jetzt } from './zeit.js';
+import { leiste, uhr, jetzt, programm } from './zeit.js';
 import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 
@@ -15,7 +15,9 @@ const S = { data: null, filter: 'alle', q: '', spielt: null,
             min: null,              // Karte: gewaehlte Uhrzeit in Festivalminuten; null = jetzt bzw. 21 Uhr
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
             verlauf: [], zurueck: null,   // Durchhoeren: woher man kam, und der Act, zu dem man zurueckging
-            spotifyAn: false };     // nach dem ersten Anspielen laedt der Player von selbst
+            spotifyAn: false,
+            ordnung: store.get('ordnung', 'zeit'), ltag: null,   // Programmliste: 'zeit' oder 'name', und ihr Tag
+            frisch: new Set() };    // in dieser Sitzung bewertet: dort bleibt die Skala stehen     // nach dem ersten Anspielen laedt der Player von selbst
 probeFuellen();
 const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fav: new Set(store.get('fav', [])), note: store.get('note', {}) };
@@ -63,7 +65,7 @@ function toast(text, ms = 3200, aktion = null) {
 const actVon = (id) => S.data.acts.find((a) => a.id === +id);
 const genres = (a) => (a.g || []).map((i) => S.data.genres[i]);
 const marke = (r, fremd = '') => (eimer(r)
-  ? `<span class="note note-${eimer(r)}${fremd ? ' fremd' : ''}"${
+  ? `<span class="note note-${eimer(r)} n-${stufe(r)}${fremd ? ' fremd' : ''}"${
       fremd ? ` title="${esc(fremd)}"` : ' title="Meine Note"'}>${notenText(r)}</span>` : '');
 
 function teamMarken(a) {
@@ -77,19 +79,54 @@ function teamMarken(a) {
 }
 
 const notenKnoepfe = (id) => NOTEN.map(([k, label]) =>
-  `<button type="button" data-r="${k}" class="${Number.isInteger(k) ? '' : 'halb'}"
+  `<button type="button" data-r="${k}" class="${Number.isInteger(k) ? (k >= 4 ? 'schmal' : '') : 'halb'}"
     aria-pressed="${+mine.rate[id] === k}" aria-label="${notenText(k)} – ${label}"><b>${notenText(k)}</b><small>${label}</small></button>`).join('');
 
-function karte(a) {
+/* Die Auftritte eines Acts mit Uhrzeit, in Reihenfolge - fuer die Marke
+   "2× Fr Sa": man sieht in der Liste gleich, an welchen Tagen er noch spielt. */
+let termineJeAct = null;
+function termine(a) {
+  if (!termineJeAct) {
+    termineJeAct = new Map();
+    for (const s of S.data.shows) {
+      if (s.tbd) continue;
+      if (!termineJeAct.has(s.a)) termineJeAct.set(s.a, []);
+      termineJeAct.get(s.a).push(s);
+    }
+    for (const l of termineJeAct.values()) l.sort((x, y) => String(x.t).localeCompare(String(y.t)));
+  }
+  return termineJeAct.get(S.data.acts.indexOf(a)) || [];
+}
+
+/* Eine Karte. Ohne sh steht der Act da (mit Bild), mit sh ein Auftritt der
+   Programmliste: links die Uhrzeit, darunter der Spielort mit vollem Namen. */
+function karte(a, sh = null) {
   const hin = hinweisVorjahr(a, alt);
   const emb = spotifyEmbed(a.sp);
   const r = mine.rate[a.id];
-  return `<article class="act${eimer(r) ? ' hat-' + eimer(r) : ''}" data-id="${a.id}">
-    ${a.img ? `<img class="act-bild" src="${esc(a.img)}" alt="" loading="lazy" decoding="async" width="72" height="72">`
-            : '<span class="act-bild act-ohne" aria-hidden="true">♪</span>'}
+  const tm = sh ? termine(a) : [];
+  const n = tm.length;
+  let tageKurz = [...new Set(tm.map((s) => tagName(s.d).slice(0, 2)))].join(' ');
+  // Zweimal am selben Tag: dann sagen erst die Uhrzeiten etwas.
+  if (n > 1 && !tageKurz.includes(' ')) tageKurz += ' ' + tm.map((s) => s.t.slice(11, 16)).join(' ');
+  const links = sh
+    ? `<span class="act-zeit">${sh.tbd ? '<small>Zeit offen</small>'
+        : `<b>${sh.t.slice(11, 16)}</b>${sh.e ? `<small>–${sh.e.slice(11, 16)}</small>` : ''}`}</span>`
+    : (a.img ? `<img class="act-bild" src="${esc(a.img)}" alt="" loading="lazy" decoding="async" width="72" height="72">`
+             : '<span class="act-bild act-ohne" aria-hidden="true">♪</span>');
+  const unter = sh
+    ? [sh.v != null ? S.data.venues[sh.v].n : 'Spielort offen', a.c, ...genres(a)]
+    : [a.c, ...genres(a)];
+  // Ist ein Act bewertet, verschwindet die Skala beim naechsten Oeffnen der App
+  // (Wunsch von Lars); aendern geht ueber den Tipp auf den Act.
+  const skala = !r || S.frisch.has(a.id);
+  return `<article class="act${sh ? ' termin' : ''}${eimer(r) ? ' hat-' + eimer(r) + ' n-' + stufe(r) : ''}" data-id="${a.id}"${
+      sh ? ` data-show="${esc(sh.id)}"` : ''}>
+    ${links}
     <div class="act-text">
-      <h2>${esc(a.n)}${marke(r)}${teamMarken(a)}</h2>
-      <p>${[a.c, ...genres(a)].filter(Boolean).map(esc).join(' · ')}</p>
+      <h2>${esc(a.n)}${n > 1 ? `<span class="mal" title="${esc(tm.map((s) => `${tagName(s.d)} ${s.t.slice(11, 16)} ${
+        s.v != null ? S.data.venues[s.v].n : ''}`).join(' · '))}">${n}× ${tageKurz}</span>` : ''}${marke(r)}${teamMarken(a)}</h2>
+      <p>${unter.filter(Boolean).map(esc).join(' · ')}</p>
       ${hin ? `<p class="act-alt">${esc(hin.text)}</p>` : ''}
     </div>
     <button type="button" class="rund${S.spielt === a.id ? ' an' : ''}" data-spiel="${a.id}"
@@ -98,7 +135,7 @@ function karte(a) {
       S.spielt === a.id ? '❙❙' : (emb ? '▶' : '⌕')}</button>
     <button type="button" class="rund herz" data-fav="${a.id}" aria-pressed="${mine.fav.has(a.id)}"
       aria-label="Favorit">${mine.fav.has(a.id) ? '♥' : '♡'}</button>
-    <div class="noten mini act-noten">${notenKnoepfe(a.id)}</div>
+    ${skala ? `<div class="noten mini act-noten">${notenKnoepfe(a.id)}</div>` : ''}
   </article>`;
 }
 
@@ -113,6 +150,8 @@ function lage(z) {
 function zeichnen() {
   if (!S.data) return;
   const z = zaehlen(S.data, mine);
+  // Die Stunden-Ueberschriften der Programmliste kleben unter der Kopfleiste, deren Hoehe sich aendert.
+  requestAnimationFrame(() => document.documentElement.style.setProperty('--kopf', `${$('.top').offsetHeight}px`));
   // Der Start ist das Durchhören, solange es Unbewertete gibt.
   if (!S.sicht) S.sicht = z.offen ? 'hoeren' : 'liste';
   document.body.dataset.sicht = S.sicht;
@@ -135,7 +174,24 @@ function zeichnen() {
   }
   lage(z);
   const acts = sichtbar(S.data, S, mine);
-  $('#liste').innerHTML = acts.length ? acts.map(karte).join('')
+  const mitZeiten = S.data.shows.some((s) => !s.tbd);
+  $('#ordnung').hidden = !mitZeiten;
+  let html;
+  if (mitZeiten && S.ordnung === 'zeit') {
+    // Die Programmliste: nach Tag und Uhrzeit, eine Stunde je Block.
+    const tage = S.data.days;
+    $('#ordnung').innerHTML = `<button type="button" class="chip" data-ltag="" aria-pressed="${!S.ltag}">Alle Tage</button>`
+      + tage.map((t) => `<button type="button" class="chip" data-ltag="${t}" aria-pressed="${t === S.ltag}">${tagName(t).slice(0, 2)}</button>`).join('')
+      + '<button type="button" class="chip" data-ordnung="name" aria-pressed="false">A–Z</button>';
+    html = programm(S.data, S.ltag || null, new Set(acts.map((x) => x.id))).map((e) =>
+      (e.kopf ? `<h3 class="stunde">${tagName(e.kopf.tag).slice(0, 2)} · ${e.kopf.stunde == null ? 'Uhrzeit offen' : e.kopf.stunde + ' Uhr'}</h3>` : '')
+      + karte(e.act, e.sh)).join('');
+  } else {
+    $('#ordnung').innerHTML = '<button type="button" class="chip" data-ordnung="zeit" aria-pressed="false">Nach Uhrzeit</button>'
+      + '<button type="button" class="chip" data-ordnung="name" aria-pressed="true">A–Z</button>';
+    html = acts.map((x) => karte(x)).join('');
+  }
+  $('#liste').innerHTML = html ? html
     : `<p class="leer"><b>Nichts gefunden.</b> ${S.filter === 'offen' && !S.q
         ? 'Alle angekündigten Acts sind bewertet.' : 'Filter oder Suche lockern.'}</p>`;
   const d = new Date(S.data.generated_at);
@@ -148,8 +204,11 @@ function zeichnen() {
    die Karte bis zum naechsten Filterwechsel stehen, damit sie nicht unter
    dem Finger verschwindet. */
 function actNeu(id) {
-  const knoten = document.querySelector(`.act[data-id="${id}"]`);
-  if (knoten) knoten.outerHTML = karte(actVon(id));
+  // Ein Act kann in der Programmliste mehrfach stehen - jede seiner Karten nachziehen.
+  for (const knoten of document.querySelectorAll(`#liste .act[data-id="${id}"]`)) {
+    const sh = knoten.dataset.show ? S.data.shows.find((s) => String(s.id) === knoten.dataset.show) : null;
+    knoten.outerHTML = karte(actVon(id), sh);
+  }
   const z = zaehlen(S.data, mine);
   const offen = document.querySelector('[data-filter="offen"]');
   if (offen) offen.textContent = `Noch offen (${z.offen})`;
@@ -232,7 +291,9 @@ function hoerenZeichnen() {
       <button type="button" data-spaeter="${a.id}">Später</button>
       <button type="button" data-mehr="${a.id}">Mehr zum Act</button>
     </div>
-    <p class="klein mitte-text">Wischen: nach links weiter, nach rechts zurück.</p>`;
+    <p class="klein mitte-text">Wischen: nach links weiter, nach rechts zurück.</p>
+    ${a.bio ? `<p class="bio">${esc(a.bio)}</p>` : ''}
+    ${auftritte(a)}`;
 }
 
 const playerHtml = (emb) => `<iframe src="${esc(emb)}" title="Spotify-Player" loading="lazy"
@@ -260,6 +321,8 @@ function weiter(id, note) {
 const PX_JE_MIN = 1.3;      // kompakt: ein Abend von 18 bis 2 Uhr passt auf gut einen Bildschirm
 const RAND = 36;            // Platz fuer die Stunden links
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+let kuerzel_ = null;
+const kuerzel = () => (kuerzel_ || (kuerzel_ = ortsKuerzel(S.data.venues)));
 const tagName = (iso) => `${WD[new Date(iso + 'T12:00:00').getDay()]} ${iso.slice(8)}.${iso.slice(5, 7)}.`;
 
 function zeitZeichnen() {
@@ -298,7 +361,7 @@ function zeitZeichnen() {
     const b = document.createElement('button');
     const dauer = k.ende - k.start;
     b.type = 'button';
-    b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}`;
+    b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) + ' n-' + stufe(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}`;
     b.dataset.zeitact = k.act.id;
     b.dataset.dauer = dauer;
     b.style.top = `${(k.start - L.t0) * PX_JE_MIN}px`;
@@ -309,7 +372,7 @@ function zeitZeichnen() {
     b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`;
     // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
     b.innerHTML = `<span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}
-      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · ${esc(ort)}</span>`;
+      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b></span>`;
     flaeche.append(b);
   }
   if (nun && nun.tag === S.tag && nun.min >= L.t0 && nun.min <= L.t1) {
@@ -388,7 +451,7 @@ async function karteZeichnen() {
     /* Im Kiez liegen die Spielorte dicht beieinander und ueberdeckten sich.
        Nahe Punkte werden deshalb gebuendelt: das Buendel traegt die beste
        Note seiner Spielorte und daneben ihre Zahl. Ein Tipp zoomt hinein. */
-    gruppe = window.L.markerClusterGroup({ maxClusterRadius: 34, showCoverageOnHover: false,
+    gruppe = window.L.markerClusterGroup({ maxClusterRadius: 24,      // knapp unter der Punktbreite: gebuendelt wird nur, was sich sonst ueberdeckte showCoverageOnHover: false,
       iconCreateFunction(c) {
         const kinder = c.getAllChildMarkers();
         const noten = kinder.map((m) => m.options.lage.beste).filter(Boolean);
@@ -396,7 +459,7 @@ async function karteZeichnen() {
         const zustand = beste ? 'r' + eimer(beste)
           : (kinder.some((m) => m.options.lage.zustand === 'offen') ? 'offen' : 'leer');
         return window.L.divIcon({ className: '', iconSize: [36, 36],
-          html: `<span class="ort buendel ort-${zustand}" data-orte="${kinder.map((m) => m.options.ort).join(',')}">${
+          html: `<span class="ort buendel ort-${zustand}${beste ? ' n-' + stufe(beste) : ''}" data-orte="${kinder.map((m) => m.options.ort).join(',')}">${
             beste ? notenText(beste) : (zustand === 'offen' ? '·' : '')}<small>${kinder.length}</small></span>` });
       } });
     for (const [v, i] of mitOrt) {
@@ -415,7 +478,8 @@ async function karteZeichnen() {
     m.options.lage = o;
     // Die Zahl steht im Punkt: Farbe allein ist fuer Farbfehlsichtige keine Information.
     m.setIcon(window.L.divIcon({ className: '', iconSize: [28, 28],
-      html: `<span class="ort ort-${o.zustand}" data-ort="${i}">${o.beste ? notenText(o.beste) : (o.zustand === 'offen' ? '·' : '')}</span>` }));
+      html: `<span class="ort ort-${o.zustand}${o.beste ? ' n-' + stufe(o.beste) : ''}" data-ort="${i}">${
+        o.zustand === 'leer' ? '' : esc(kuerzel()[i] || '')}${o.beste ? `<small>${notenText(o.beste)}</small>` : ''}</span>` }));
     m.setZIndexOffset(o.zustand === 'leer' ? 0 : (o.beste ? 2000 - o.beste * 100 : 500));
   }
   gruppe.refreshClusters();
@@ -433,7 +497,7 @@ function ortOeffnen(i, still = false) {
     <b>${uhr(e.start)}–${uhr(e.ende)}</b> ${esc(e.act.n)}${marke(e.note)}${e.fav ? '<span class="herz-fremd">♥</span>' : ''}</button></li>`;
   const k = $('#ort');
   offenerOrt = i;
-  k.innerHTML = `<div class="blatt-kopf"><div><h2>${esc(v.n)}</h2>
+  k.innerHTML = `<div class="blatt-kopf"><div><h2><span class="etikett">${esc(kuerzel()[i] || '')}</span> ${esc(v.n)}</h2>
       <p class="klein">${[v.cap ? v.cap + ' Plätze' : '', v.addr].filter(Boolean).map(esc).join(' · ')}</p></div>
       <button class="icon-btn" data-ortzu aria-label="Schließen">✕</button></div>
     <section><h3>Um ${uhr(min)}</h3>${o.laeuft.length ? `<ul class="termine">${o.laeuft.map(zeile).join('')}</ul>`
@@ -595,6 +659,7 @@ document.addEventListener('click', (e) => {
     const id = +r.closest('[data-id]').dataset.id;
     const wert = +r.dataset.r;
     if (+mine.rate[id] === wert) delete mine.rate[id]; else mine.rate[id] = wert;
+    S.frisch.add(id);
     store.set('rate', mine.rate);
     actNeu(id); abgleichBald();
     if (r.closest('#hoeren') && mine.rate[id]) weiter(id, wert);
@@ -645,6 +710,10 @@ document.addEventListener('click', (e) => {
   if (f) { S.filter = f.dataset.filter; zeichnen(); scrollTo({ top: 0, behavior: 'instant' }); return; }
   const an = t.closest('[data-ansicht]');
   if (an) { ansichtSetzen(an.dataset.ansicht); return; }
+  const ord = t.closest('[data-ordnung]');
+  if (ord) { S.ordnung = ord.dataset.ordnung; store.set('ordnung', S.ordnung); zeichnen(); return; }
+  const lt = t.closest('[data-ltag]');
+  if (lt) { S.ltag = lt.dataset.ltag || null; zeichnen(); scrollTo({ top: 0, behavior: 'instant' }); return; }
   const k = t.closest('.act');
   if (k) detail(k.dataset.id);
 });
