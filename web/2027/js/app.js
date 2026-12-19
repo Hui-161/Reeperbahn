@@ -8,6 +8,7 @@ import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 import { bilanz, blaetter } from './bericht.js';
 import { build as xlsxBauen } from './xlsx.js';
+import * as spotify from './spotify.js';
 
 const $ = (s) => document.querySelector(s);
 const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})), box: null, q: '', spielt: null,
@@ -1273,6 +1274,70 @@ $('#team-link').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(link); toast('Link kopiert.'); } catch (e) { /* dann von Hand aus dem Feld */ }
 });
 
+/* ---------- Spotify-Playlist ---------- */
+
+const spRedirect = () => location.origin + location.pathname;
+const spSitzung = { get: (k) => { try { return JSON.parse(sessionStorage.getItem('rbf27.sp.' + k)); } catch (e) { return null; } },
+                    set: (k, v) => { try { if (v == null) sessionStorage.removeItem('rbf27.sp.' + k); else sessionStorage.setItem('rbf27.sp.' + k, JSON.stringify(v)); } catch (e) { /* dann eben ohne */ } } };
+function spWahl() {
+  const v = $('#sp-bis').value;
+  return { ...spotify.wahl(S.data, mine, v === 'fav' ? { nurFav: true } : { bis: +v }),
+           name: `Reeperbahn ${jahrZahl()} – ${v === 'fav' ? 'Favoriten' : 'Note bis ' + v.replace('.', ',')}` };
+}
+function spZeichnen() {
+  if (!S.data) return;
+  const w = spWahl();
+  $('#sp-zahl').textContent = w.acts.length
+    ? `${w.acts.length} ${w.acts.length === 1 ? 'Act' : 'Acts'}, also bis zu ${w.acts.length * 2} Stücke.${w.ohne ? ` ${w.ohne} weitere ohne Spotify-Seite bleiben draußen.` : ''}`
+    : 'Dazu passt noch kein Act.';
+  $('#sp-redirect').textContent = spRedirect();
+  if (!$('#sp-id').value) $('#sp-id').value = store.get('spotifyClient', '');
+}
+const spLage = (text, fehler = false) => { $('#sp-lage').textContent = text; $('#sp-lage').classList.toggle('fehler', fehler); };
+async function spBauen(acts, name) {
+  $('#sp-los').disabled = true;
+  try {
+    const r = await spotify.playlistBauen(fetch.bind(window), spSitzung.get('token'), acts, { name,
+      fortschritt: (i, n) => spLage(`Suche Stücke … ${i} von ${n}`) });
+    $('#sp-lage').classList.remove('fehler');
+    $('#sp-lage').innerHTML = `Fertig: „${esc(r.titel)}“ mit ${r.stuecke} Stücken. <a href="${esc(r.url)}" target="_blank" rel="noopener">In Spotify öffnen</a>`
+      + (r.leer.length ? `<br>Ohne Stücke: ${r.leer.map(esc).join(', ')}` : '');
+  } catch (e) {
+    if (/abgelaufen/.test(e.message)) spSitzung.set('token', null);
+    spLage(`${e.message} ${/abgelaufen/.test(e.message) ? 'Bitte noch einmal „Playlist anlegen“.' : ''}`.trim(), true);
+  }
+  $('#sp-los').disabled = false;
+}
+$('#sp-bis').addEventListener('change', spZeichnen);
+$('#btn-menu').addEventListener('click', spZeichnen);
+$('#sp-los').addEventListener('click', async () => {
+  const clientId = $('#sp-id').value.trim(), w = spWahl();
+  if (!spotify.clientIdGueltig(clientId)) { spLage('Die Client-ID sind 32 Zeichen aus dem Spotify-Dashboard.', true); return; }
+  if (!w.acts.length) { spLage('Dazu passt noch kein Act.', true); return; }
+  store.set('spotifyClient', clientId);
+  const acts = w.acts.map((a) => ({ n: a.n, sp: a.sp }));
+  if (spSitzung.get('token')) { spBauen(acts, w.name); return; }
+  // Erst zu Spotify. Was gewuenscht war, wartet in dieser Sitzung auf die Rueckkehr.
+  const verifier = spotify.zufall(), state = spotify.zufall(16);
+  spSitzung.set('offen', { verifier, state, clientId, acts, name: w.name });
+  location.href = await spotify.anmeldeAdresse(clientId, spRedirect(), verifier, state);
+});
+async function spRueckkehr() {
+  const q = new URLSearchParams(location.search), offen = spSitzung.get('offen');
+  if (!q.has('code') && !q.has('error')) return;
+  history.replaceState(null, '', location.pathname);
+  spSitzung.set('offen', null);
+  $('#btn-menu').click(); $('#sp-los').scrollIntoView({ block: 'center' });
+  if (q.has('error')) { spLage(`Spotify hat die Anmeldung nicht abgeschlossen (${q.get('error')}).`, true); return; }
+  // Der state muss der sein, den dieses Geraet losgeschickt hat - sonst kommt die Antwort nicht von unserer Anfrage.
+  if (!offen || offen.state !== q.get('state')) { spLage('Die Antwort von Spotify passt zu keiner Anfrage dieses Geräts. Bitte noch einmal.', true); return; }
+  try {
+    spLage('Melde bei Spotify an …');
+    spSitzung.set('token', await spotify.tokenHolen(fetch.bind(window), { code: q.get('code'), clientId: offen.clientId, redirect: spRedirect(), verifier: offen.verifier }));
+  } catch (e) { spLage(`Spotify: ${e.message}`, true); return; }
+  spBauen(offen.acts, offen.name);
+}
+
 /* ---------- Bericht: was vom Festival bleibt ---------- */
 
 const jahrZahl = () => (PROBE ? 2026 : S.data.edition || 2027);
@@ -1306,7 +1371,7 @@ function berichtZeichnen() {
       ${b.spielorte.map((s) => `<tr><td>${esc(s.ort.n)}</td><td>${s.konzerte}</td><td>${s.schnitt == null ? '–' : String(s.schnitt).replace('.', ',')}</td></tr>`).join('')}</tbody></table></div></section>
     ${b.etiketten.length ? `<section><h3>Etiketten</h3><p class="b-woerter">${b.etiketten.map((e) => `<span>${esc(e.wort)} <b>${e.n}</b></span>`).join('')}</p></section>` : ''}
     <section><h3>Alle Konzerte</h3>${b.tage.map((t) => `<h4>${tagName(t)}</h4><ul class="b-konzerte">${b.konzerte.filter((k) => k.sh.d === t).map((k) =>
-      `<li><span class="b-uhr">${k.sh.tbd ? '' : uhr(k.sh.t)}</span><span><b>${esc(k.act.n)}</b>${k.sh.v != null && !S.data.venues[k.sh.v].offen ? ` · ${esc(S.data.venues[k.sh.v].n)}` : ''}</span>${marke(k.urteil || k.erwartung, !!k.urteil)}</li>`).join('')}</ul>`).join('')}</section>
+      `<li><span class="b-uhr">${k.sh.tbd ? "" : k.sh.t.slice(11, 16)}</span><span><b>${esc(k.act.n)}</b>${k.sh.v != null && !S.data.venues[k.sh.v].offen ? ` · ${esc(S.data.venues[k.sh.v].n)}` : ''}</span>${marke(k.urteil || k.erwartung, !!k.urteil)}</li>`).join('')}</ul>`).join('')}</section>
     <p class="klein b-fuss">Note mit Pfeil: Urteil nach dem Konzert. Ohne Pfeil: die Erwartung davor.</p>`;
 }
 function berichtAuf(auf) {
@@ -1466,6 +1531,7 @@ laden().then(aenderungenLaden).then(() => {
     if (!team.config) { $('#btn-menu').click(); teamFormular('bei', link[1]); }
     else if (team.config.teamId !== link[1]) toast('Du bist schon in einem anderen Team. Verlasse es zuerst im Menü.', 5000);
   }
+  spRueckkehr();
   if (uebernommen) toast('Dein Team aus 2026 ist übernommen. Die Bewertungen 2027 beginnen leer.', 5000);
   // Beim ersten Start mit Team einmal schreiben, damit die anderen dieses Geraet finden.
   abgleich(false, uebernommen);

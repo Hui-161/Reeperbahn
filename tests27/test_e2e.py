@@ -864,6 +864,63 @@ with sync_playwright() as p:
     check("Ohne abgehaktes Konzert erklärt der Bericht, wie er sich füllt", pg.locator("#bericht .leer-hinweis").is_visible())
     check("Keine JS-Fehler im Bericht", not pg.fehler, str(pg.fehler[:2]))
     ctx.close()
+    # --- Spotify-Playlist gegen ein nachgebildetes Spotify (das echte ist von hier nicht erreichbar) ---
+    ctx, pg = neu(b, service_workers="block")
+    mit_sp = [a for a in lineup["acts"] if re.search(r"/artist/[A-Za-z0-9]{22}", a.get("sp") or "")]
+    sp_rufe = []
+    def sp_konto(route):
+        u = route.request.url
+        if "/authorize" in u:
+            q = dict(x.split("=", 1) for x in u.split("?", 1)[1].split("&"))
+            sp_rufe.append(("authorize", q))
+            route.fulfill(status=302, headers={"Location": f"{APP}?code=CODE1&state={q['state']}"})
+        else:
+            sp_rufe.append(("token", route.request.post_data))
+            route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                          body=json.dumps({"access_token": "TOK", "token_type": "Bearer", "expires_in": 3600}))
+    def sp_api(route):
+        r_ = route.request; pfad = r_.url.split("/v1", 1)[1].split("?")[0]
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*"}
+        if r_.method == "OPTIONS": return route.fulfill(status=204, headers=cors)
+        sp_rufe.append((r_.method, pfad, r_.post_data, r_.headers.get("authorization")))
+        if pfad.startswith("/artists/"): aw = {"tracks": [{"uri": f"spotify:track:{pfad.split('/')[2][:6]}{n}"} for n in range(5)]}
+        elif pfad == "/me/playlists": aw = {"id": "PL1", "external_urls": {"spotify": "https://open.spotify.com/playlist/PL1"}}
+        else: aw = {"snapshot_id": "x"}
+        route.fulfill(status=200, content_type="application/json", headers=cors, body=json.dumps(aw))
+    pg.route("https://accounts.spotify.com/**", sp_konto); pg.route("https://api.spotify.com/**", sp_api)
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("(r) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('rbf27.rate', JSON.stringify(r)); }",
+                {str(a["id"]): 2 for a in mit_sp[:3]})
+    start(pg); pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]")
+    n_sp = min(3, len(mit_sp))
+    check("Das Menü nennt, wie viele Acts in die Playlist kämen, und die Redirect-Adresse zum Eintragen",
+          pg.inner_text("#sp-zahl").startswith(f"{n_sp} Act") and pg.inner_text("#sp-redirect") == APP, pg.inner_text("#sp-zahl"))
+    pg.click("#sp-los")
+    check("Ohne gültige Client-ID geht nichts zu Spotify", "32 Zeichen" in pg.inner_text("#sp-lage") and not sp_rufe)
+    pg.fill("#sp-id", "0123456789abcdef0123456789abcdef"); pg.click("#sp-los")
+    pg.wait_for_selector("#sp-lage a", timeout=15000)
+    auth = next(x[1] for x in sp_rufe if x[0] == "authorize"); tok_ = next(x[1] for x in sp_rufe if x[0] == "token")
+    check("Die Anmeldung fragt nur das Recht für private Playlists an, mit PKCE und ohne Secret",
+          auth["scope"] == "playlist-modify-private" and auth["code_challenge_method"] == "S256"
+          and "client_secret" not in json.dumps(auth) and "client_secret" not in tok_ and "code_verifier=" in tok_)
+    api = [x for x in sp_rufe if x[0] in ("GET", "POST")]
+    angelegt = next(json.loads(x[2]) for x in api if x[1] == "/me/playlists")
+    stuecke_ = next(json.loads(x[2])["uris"] for x in api if x[1].startswith("/playlists/PL1/"))
+    check("Angelegt wird eine PRIVATE Playlist mit zwei Stücken je Act",
+          angelegt["public"] is False and angelegt["name"].startswith(f"Reeperbahn {lineup['edition']}") and len(stuecke_) == 2 * n_sp
+          and all(x[3] == "Bearer TOK" for x in api), f"{angelegt} {len(stuecke_)}")
+    check("Am Ende steht der Link zur Playlist, und die Adresszeile trägt keinen Anmeldecode mehr",
+          pg.get_attribute("#sp-lage a", "href") == "https://open.spotify.com/playlist/PL1" and "code=" not in pg.url and pg.locator("#menu").is_visible())
+    lager = pg.evaluate("() => JSON.stringify(localStorage)")
+    check("Das Token liegt nur in der Sitzung, nicht dauerhaft auf dem Gerät; die Client-ID bleibt gemerkt",
+          "TOK" not in lager and "0123456789abcdef0123456789abcdef" in lager and pg.evaluate("() => sessionStorage.getItem('rbf27.sp.offen')") is None)
+    pg.goto(APP + "?code=FREMD&state=gefaelscht", wait_until="load"); pg.wait_for_selector("#sp-lage.fehler")
+    check("Eine Antwort mit fremdem state wird abgewiesen und löst nichts aus",
+          "passt zu keiner Anfrage" in pg.inner_text("#sp-lage") and sum(1 for x in sp_rufe if x[0] == "token") == 1)
+    pg.goto(APP + "?error=access_denied", wait_until="load"); pg.wait_for_selector("#sp-lage.fehler")
+    check("Bricht man bei Spotify ab, sagt die App das", "access_denied" in pg.inner_text("#sp-lage"))
+    check("Keine JS-Fehler und kein CSP-Verstoß bei der Playlist", not pg.fehler, str(pg.fehler[:2]))
+    ctx.close()
     b.close()
 
 print("\n" + ("ALLE PRUEFUNGEN BESTANDEN" if not FAILS else f"FEHLGESCHLAGEN: {FAILS}"))

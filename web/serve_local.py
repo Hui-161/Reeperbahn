@@ -214,10 +214,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         path = self.path.split("?")[0]
+        # Wie bei Cloudflare: "! Name" nimmt einen weiter oben gesetzten Header wieder
+        # heraus. Ohne das kaemen zwei CSP-Header an, und der Browser nimmt die Schnittmenge.
+        gesetzt = {}
         for pattern, headers in RULES:
             if re.fullmatch(pattern.replace("*", ".*"), path):
                 for key, value in headers:
-                    self.send_header(key, value)
+                    if key.startswith("!"):
+                        gesetzt.pop(key[1:].strip().lower(), None)
+                    else:
+                        gesetzt[key.lower()] = (key, value)
+        for key, value in gesetzt.values():
+            self.send_header(key, value)
         super().end_headers()
 
     def log_message(self, *args):

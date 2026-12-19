@@ -152,6 +152,28 @@
     <input id="datei" type="file" accept="application/json,.json" hidden>
   </section>
   <section>
+    <h3>Spotify-Playlist</h3>
+    <p class="klein">Legt in deinem Spotify-Konto eine private Playlist an: je Act die zwei bekanntesten Stücke, die besten Noten zuerst.</p>
+    <label class="zeile">Hinein kommen
+      <select id="sp-bis">
+        <option value="1">Note 1</option>
+        <option value="1.5">Note bis 1,5</option>
+        <option value="2" selected>Note bis 2</option>
+        <option value="2.5">Note bis 2,5</option>
+        <option value="3">Note bis 3</option>
+        <option value="fav">nur Favoriten</option>
+      </select>
+    </label>
+    <p class="klein" id="sp-zahl"></p>
+    <div class="formular">
+      <label>Client-ID deiner Spotify-App
+        <input id="sp-id" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="32"></label>
+      <p class="klein">Dieselbe, die die Uhr nutzt. In der Spotify-App muss als Redirect-URI eingetragen sein: <code id="sp-redirect"></code></p>
+    </div>
+    <div class="knoepfe"><button type="button" id="sp-los">Playlist anlegen</button></div>
+    <p class="klein" id="sp-lage" role="status"></p>
+  </section>
+  <section>
     <h3>Nach dem Festival</h3>
     <p class="klein">Was ihr gesehen habt, mit Urteil, Spielorten und Etiketten — zum Ansehen, Drucken oder Weiterrechnen.</p>
     <div class="knoepfe">

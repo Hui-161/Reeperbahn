@@ -148,3 +148,14 @@ ersten widerspricht, gilt diese.
 - **Programmliste:** Wer mehrfach spielt, zeigt gleich die Tage, etwa „2× Fr Sa“.
 - **Mehr Lila** in der ganzen App.
 - **Nichts liegt übereinander.** Marken stehen neben oder unter dem Wert, notfalls in der nächsten Zeile.
+
+## Stand der Pakete (19.12.2026)
+
+A bis G sind gebaut und geprüft. Zwei Dinge sind nur gegen Nachbildungen geprüft, nicht gegen das Echte:
+
+- **Spotify-Playlist (F):** gegen ein nachgebildetes Spotify. Vor dem ersten echten Lauf muss in der eigenen
+  Spotify-App die Redirect-URI `https://reeperbahn.hui161.de/2027/` eingetragen sein. Die Client-ID trägt jede
+  Person im Menü ein; sie steht nicht im Repository, ein Client-Secret wird nirgends verwendet.
+- **Bericht als PDF (G):** der Druck ist im Browser-Test geprüft, nicht auf einem echten Telefon.
+
+Zurückgestellt: die Uhr (Pebble), der Wechsel der Hauptseite auf 2027 und die als „weniger wichtig“ gewählten Punkte.

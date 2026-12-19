@@ -608,3 +608,7 @@ body.bericht-offen main > *:not(#bericht) { display: none !important; }
   .bericht h3, .bericht h4 { break-after: avoid; }
   .note, .b-zahlen div, .b-woerter span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Spotify-Playlist im Menue */
+#menu code { overflow-wrap: anywhere; background: var(--senke); border-radius: 6px; padding: 0 .25rem; font-size: .8rem; }
+#sp-lage a { color: var(--akzent); }
