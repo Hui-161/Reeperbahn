@@ -80,3 +80,63 @@ Route auf der Karte, Abend als Kalenderdatei, „voll, geht so, leer“ im Team,
 
 A bis C lassen sich in der Probe mit dem Programm 2026 ausprobieren. D braucht das Festival oder die Probe.
 G wird erst gebraucht, wenn das Programm 2027 Uhrzeiten hat oder das Festival vorbei ist.
+
+---
+
+# Zweite Runde — Antworten von Lars
+
+Stand 2026-12-19. Neun Fragen zum Aufbau, zwölf weitere Ideen und freie Anmerkungen. Wo diese Runde der
+ersten widerspricht, gilt diese.
+
+## Entscheidungen zum Aufbau
+
+| Frage | Entscheidung |
+|---|---|
+| Reiter unten | Sie richten sich nach der Jahreszeit: vor dem Festival Hören und Acts, im Festival Programm und Zeitleiste. **Karte und Suche stehen oben neben dem Menü, wie 2026**, nicht in der Leiste unten. |
+| Start im Festival | Mit dem, was zuletzt offen war, und je Person in den Einstellungen wählbar (Lars: Zeitleiste, Linda: Programmliste). |
+| Kürzel der Spielorte | Auf Karte und Zeitleiste. Die Programmliste zeigt den vollen Namen. |
+| Wunsch-Act | Note 1 bis 2 (2,5 zählt zur 2) und Favoriten. |
+| Note nach dem Konzert | Gleich beim Abhaken, und am Morgen danach für alles Offene. |
+| Festhalten im Team | Das Team sieht es als Marke am Auftritt. |
+| Festhalten und Überschneidung | **Festhalten geht vor.** Zwei festgehaltene Auftritte dürfen sich überschneiden; man kann „parallel“ bei beiden sein. Die Regel zur Überschneidung gilt nur für das, was die App vorschlägt. |
+| Durchhören nach Team | Nein. Nur nach Genre. |
+| Spotify-Playlist | Einstellbar: Note bis … oder Favoriten. |
+| Spotify-Kennung | Die Kennung, die die Uhr schon nutzt. |
+
+## Weitere Ideen
+
+| Stufe | Idee | Anmerkung von Lars |
+|---|---|---|
+| Unbedingt | Schnell-Etiketten nach dem Konzert | Siehe „Vorauswahl“ unten: auch live und im Team geteilt. |
+| Unbedingt | Vielversprechende zuerst | Muss abschaltbar sein: dann wieder nach Zeit oder Alphabet. |
+| Wichtig | Entscheidungshilfe beim Konflikt | Mit Blick auf den zweiten Termin: wann er ist und welche Konflikte dort bestehen. Auch „beide nehmen“ muss gehen. |
+| Wichtig | Marke „letzte Chance“ | |
+| Wichtig | Liste der Zurückgestellten | Nur bei einem Tipp auf „Später“, nicht beim Wischen. |
+| Teilweise | Alles vorab laden | Texte ja, Bilder egal. |
+| Weglassen | Blick „Jetzt und gleich“, Hinweis „früh hingehen“, Abend als Text teilen, Treffpunkt im Team, Pausen, Clubmodus | |
+
+## Freie Anmerkungen
+
+1. **Noten 4 und 5 schmal** darstellen, so schmal wie die halben Noten. „Dort gehen wir meist eh nicht hin.“
+2. **Farben der Noten:** 1 knalliges Lila, 1,5 Grün, 2 Gelb, 2,5 Orange, 3 Rot, 4 Dunkelblau, 5 Schwarz. Die
+   Zwischennoten bekommen damit eigene Farben.
+3. **Durchhören:** Beim Herunterscrollen steht gleich der Text zum Act da, ohne Umweg über „Mehr zum Act“.
+4. **Programmliste:** Die von 2026 war schon sehr gut und ist das Vorbild. Bei den Filtern nur die wichtigen,
+   und jeder auch umgekehrt („alles außer“).
+5. **Notenskala an der Karte:** Ist ein Act bewertet, verschwindet die Skala beim nächsten Öffnen der App.
+   Ändern lässt sich die Note weiter über einen Tipp auf den Act. (So verstanden; bei Lars nachgefragt.)
+6. **Vorauswahl für Kommentare:** fertige Wörter zum Antippen, etwa „für die Location“, „zu viel Elektro“,
+   „im Vorbeigehen“, „könnte süß sein“, „scheppert ordentlich“. Sie werden im Team geteilt.
+7. **Kommentare besser kennzeichnen** und, wo Platz ist, in der Programmliste zeigen; bei Wörtern aus der
+   Vorauswahl als Abkürzung.
+8. **Fehler:** Die Zeitleiste ist beim Scrollen noch hakelig. Noch nicht nachgestellt.
+
+## Was sich an den Paketen ändert
+
+- **A — Programm** bekommt dazu: Karte und Suche als Symbole oben, Reiter nach Jahreszeit, Startansicht als
+  Einstellung, neue Notenfarben, schmale 4 und 5, Skala verschwindet nach dem Bewerten, umkehrbare Filter.
+- **C — Abend:** Festhalten geht vor der Überschneidung; Entscheidungshilfe mit zweitem Termin; „letzte Chance“.
+- **D — Gesehen:** Schnell-Etiketten, zusammen mit der Vorauswahl für Kommentare.
+- **E — Durchhören:** nach Genre, Vielversprechende zuerst (abschaltbar), Text gleich sichtbar,
+  Zurückgestellte nur über „Später“.
+- **Neu, vorgezogen:** der Fehler beim Scrollen der Zeitleiste.
