@@ -1,7 +1,7 @@
 /* Prueft die Zeitleiste gegen das Programm 2026 - 578 echte Auftritte.
    node tests27/test_zeit.mjs */
 import fs from 'node:fs';
-import { festMinute, uhr, auswahl, leiste, jetzt, programm, spielzeit, konflikte, weitere, kollidiertMit } from '../web/2027/js/zeit.js';
+import { festMinute, uhr, auswahl, leiste, jetzt, programm, spielzeit, konflikte, weitere, kollidiertMit, vorschlag } from '../web/2027/js/zeit.js';
 
 let fails = 0;
 const ok = (name, cond, extra = '') => {
@@ -99,6 +99,27 @@ ok('Ein Act mit nur einem Termin hat keinen weiteren - letzte Chance',
    weitere(data, data.shows.find((s) => !s.tbd && data.shows.filter((x) => x.a === s.a && !x.tbd).length === 1)).length === 0);
 ok('Kollidiert mit: der andere Wunsch-Act zur selben Zeit',
    kollidiertMit(data, paarA.s, wunschMine).some((x) => x.act.id === idB) && !kollidiertMit(data, paarA.s, wunschMine).some((x) => x.act.id === idA));
+
+/* Vorschlag fuer den Abend */
+const Lv = leiste(data, TAG, mine, 3).kaesten;
+const V = vorschlag(Lv, 0);
+ok('Vorschlag: keine zwei Auftritte überschneiden sich',
+   V.length >= 5 && V.every((x, i) => i === 0 || V[i - 1].ende <= x.start), `${V.length} Konzerte`);
+const V10 = vorschlag(Lv, 10);
+ok('Mit 10 Minuten Toleranz höchstens 10 Minuten Überschneidung, und nicht weniger Konzerte',
+   V10.length >= V.length && V10.every((x, i) => i === 0 || V10[i - 1].ende - x.start <= 10));
+const wertSumme = (l) => l.reduce((s, x) => s + ({ 1: 10, 1.5: 8, 2: 6, 2.5: 4, 3: 2 }[x.note] || 1) + (x.fav ? 3 : 0), 0);
+/* Gegenprobe: eine gierige Auswahl nach Note darf nicht besser sein. */
+const gierig = [];
+for (const x of [...Lv].sort((a, b) => (a.note || 9) - (b.note || 9) || a.start - b.start)) {
+  if (gierig.every((y) => x.ende <= y.start || x.start >= y.ende)) gierig.push(x);
+}
+ok('Der Vorschlag ist mindestens so wertvoll wie eine gierige Auswahl', wertSumme(V) >= wertSumme(gierig), `${wertSumme(V)} gegen ${wertSumme(gierig)}`);
+const festV = String(Lv.find((x) => !V.includes(x)).sh.id);
+const Vf = vorschlag(leiste(data, TAG, { ...mine, fest: new Set([festV]), raus: new Set([String(V[0].sh.id)]) }, 3).kaesten, 0);
+ok('Festgehaltenes steht im Vorschlag, Herausgenommenes nicht',
+   Vf.some((x) => String(x.sh.id) === festV) && !Vf.some((x) => String(x.sh.id) === String(V[0].sh.id)));
+ok('Ohne Auswahl ist der Vorschlag leer', vorschlag([], 0).length === 0);
 
 /* Programmliste */
 const alleIds = new Set(data.acts.map((a) => a.id));

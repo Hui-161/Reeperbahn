@@ -77,8 +77,13 @@ Felder des Dokuments, wie Web-App und Uhr sie heute schreiben und lesen:
 | `rate{}` (Act-Kennung → Note) | schreibt, liest | schreibt, liest | bleibt |
 | `rateSeen{}` (Note nach dem Sehen) | kennt es nicht | schreibt, liest | Web-App liest und schreibt es, siehe unten |
 | `filters[]` mit `{name, f}` | schreibt, liest | liest | bleibt |
+| `fest[]` (Auftritts-Kennungen als Text) | kennt es nicht | kennt es nicht | neu 2027: was man für den Abend festgehalten hat. Die Uhr darf es übergehen. |
+| `tags{}` (Act-Kennung → Liste von Wörtern) | kennt es nicht | kennt es nicht | neu 2027: Etiketten. Die Uhr darf es übergehen. |
 
 Im Filter `f` liest die Uhr `day`, `genres`, `venues`, `rates`, `fav`, `team` und `seen`. Diese Namen bleiben.
+
+Stand 2026-12-19: Die App 2027 schreibt `filters` als leere Liste (gespeicherte Filter hat Lars als weniger wichtig
+eingestuft) und füllt `seen`, `seenShow` und `rateSeen` wie die Uhr.
 
 ### Zwei Änderungen am Team für 2027
 

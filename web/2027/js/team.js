@@ -51,6 +51,13 @@ export function teamClient(store) {
       store.set('team', { teamId: zufall(16), memberId: zufall(9), name, pass });
       keys = null;
     },
+    /* Umzug auf ein neues Geraet: dieselbe Mitgliedskennung weiterfuehren. Mit
+       einer neuen waere das Geraet ein zweites Mitglied, und das alte Dokument
+       spukte weiter durch die Sicht der anderen. */
+    umziehen(teamId, memberId, name, pass) {
+      store.set('team', { teamId, memberId, name, pass });
+      keys = null;
+    },
     beitreten(teamId, name, pass) {
       store.set('team', { teamId, memberId: zufall(9), name, pass });
       keys = null;

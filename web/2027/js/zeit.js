@@ -145,3 +145,26 @@ export function programm(data, tag, acts) {
   }
   return zeilen;
 }
+
+/* Vorschlag fuer den Abend: die wertvollste Folge von Auftritten, die sich
+   hoechstens um `toleranz` Minuten ueberschneiden. Ohne Fusswege - die
+   Wegerechnung von 2026 ist bewusst nicht uebernommen (FUNKTIONEN.md). Was
+   festgehalten ist, steht immer drin; was herausgenommen ist, nie.
+   Klassische gewichtete Intervallplanung: nach Ende sortiert, je Auftritt die
+   beste Kette, die mit ihm endet. */
+const WERT = { 1: 10, 1.5: 8, 2: 6, 2.5: 4, 3: 2 };
+export function vorschlag(kaesten, toleranz = 0) {
+  const k = kaesten.filter((x) => !x.raus).sort((x, y) => x.ende - y.ende || x.start - y.start);
+  const wert = (x) => (x.fest ? 1000 : (WERT[x.note] || (x.note ? 1 : 0)) + (x.fav ? 3 : 0));
+  const beste = [], von = [];
+  for (let i = 0; i < k.length; i++) {
+    beste[i] = wert(k[i]); von[i] = -1;
+    for (let j = 0; j < i; j++) {
+      if (k[j].ende - toleranz <= k[i].start && beste[j] + wert(k[i]) > beste[i]) { beste[i] = beste[j] + wert(k[i]); von[i] = j; }
+    }
+  }
+  let i = beste.indexOf(Math.max(...beste, -1));
+  const out = [];
+  while (i >= 0) { out.unshift(k[i]); i = von[i]; }
+  return out;
+}

@@ -555,3 +555,11 @@ body.hat-player .toast { bottom: calc(15rem + env(safe-area-inset-bottom)); }
 @media (min-width: 40rem) { .blatt { border-radius: 22px; } }
 #q, .formular input, textarea, .knoepfe button, .knoepfe a, .links a, .zeile select, .noten button, .gross { border-radius: 14px; }
 .act-bild { border-radius: 12px; }
+
+/* ---------- Vorschlag, Aenderungen ---------- */
+.zeit-act.vorgeschlagen { outline: 2px dashed var(--akzent); outline-offset: -2px; }
+.zeit-act.nicht-vorgeschlagen:not(.fest) { opacity: .5; }
+.geaendert { color: var(--r4); font-weight: 700; }
+.aenderungen { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; font-size: .9rem; }
+.aenderungen .klein { display: block; }
+.ae-removed b { text-decoration: line-through; }

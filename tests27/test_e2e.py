@@ -267,7 +267,7 @@ with sync_playwright() as p:
     sich = json.load(open(dl.value.path(), encoding="utf-8"))
     check("Die Sicherung trägt Noten und Favoriten, aber kein Team und keine Passphrase",
           sich["kind"] == "rbf27-auswahl" and sich["rate"][str(A["id"])] == 1.5 and sich["fav"] == [A["id"]]
-          and "team" not in sich and "pass" not in json.dumps(sich))
+          and sich["team"] is None and "pass" not in json.dumps(sich))
     check("Keine JS-Fehler, keine CSP-Verletzung, kein 404", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
     ctx.close()
 
@@ -612,8 +612,23 @@ with sync_playwright() as p:
           and "fest" not in kasten(kA).get_attribute("class"))
     check("Keine JS-Fehler beim Abend von Hand", not pg.fehler, str(pg.fehler[:2]))
 
-    # --- Gesehen, Urteil nach dem Konzert, Etiketten, Rückblick ---
+    # --- Vorschlag für den Abend ---
     ls = lambda k_: pg.evaluate("(k) => JSON.parse(localStorage.getItem('rbf27probe.' + k) || 'null')", k_)
+    pg.evaluate("() => { localStorage.setItem('rbf27probe.fest', '[]'); localStorage.setItem('rbf27probe.raus', '[]'); }")
+    pg.reload(wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#tab-zeit"); pg.click(f'[data-tag="{TAG}"]'); pg.wait_for_selector(".zeit-act")
+    pg.click("[data-vorschlag]"); pg.wait_for_timeout(200)
+    vorg = pg.locator(".zeit-act.vorgeschlagen").evaluate_all("l => l.map(e => e.dataset.zeitshow)")
+    check("„Abend vorschlagen“ markiert eine Folge, ohne etwas festzuhalten - von zwei gleichzeitigen nur einen",
+          len(vorg) == 1 and ls("fest") == [] and pg.locator("[data-vornehmen]").is_visible(), str(vorg))
+    pg.click("[data-vornehmen]"); pg.wait_for_timeout(200)
+    check("„Übernehmen“ hält die vorgeschlagenen Auftritte fest", ls("fest") == vorg and pg.locator(".zeit-act.vorgeschlagen").count() == 0)
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]"); pg.click("#menu [data-aenderungen]"); pg.wait_for_selector("#wahl[open]")
+    check("Änderungen am Programm: die Liste nennt Art, Act und Datum",
+          pg.locator("#wahl .aenderungen li").count() >= 5 and "bemerkt am" in pg.inner_text("#wahl .aenderungen li >> nth=0"))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+
+    # --- Gesehen, Urteil nach dem Konzert, Etiketten, Rückblick ---
     kasten(kB).click(); pg.wait_for_selector("#detail[open]")
     check("Vor dem Abhaken gibt es keine Frage nach dem Urteil", pg.locator("#d-nachher").count() == 0)
     pg.click(f'#detail [data-gesehen="{kB["id"]}"]'); pg.wait_for_selector("#d-nachher")
@@ -761,6 +776,26 @@ with sync_playwright() as p:
           g1.locator(f'.act[data-id="{A["id"]}"] .note.fremd.note-4').count() == 1)
     check("Notizen gehen nicht ins Team", "note" not in json.dumps(g1.evaluate(
         "() => JSON.parse(localStorage.getItem('rbf27.andere'))")))
+    # Umzug auf ein neues Gerät: die Sicherung nimmt die Team-Identität mit, die Passphrase nicht.
+    g1.click("#btn-menu"); g1.wait_for_selector("#menu[open]")
+    with g1.expect_download() as dlu: g1.click("#sichern")
+    import tempfile as _tf
+    pfad_u = _tf.NamedTemporaryFile(suffix=".json", delete=False).name; dlu.value.save_as(pfad_u)
+    inhalt_u = json.load(open(pfad_u, encoding="utf-8"))
+    check("Die Sicherung nennt Team und Mitgliedskennung, aber keine Passphrase",
+          inhalt_u["team"] == {"teamId": TEAM["teamId"], "memberId": "geraetEins", "name": "geraetEins"}
+          and TEAM["pass"] not in open(pfad_u, encoding="utf-8").read())
+    ctx3, g3 = neu(b)
+    g3.goto(BASE + "/", wait_until="load"); g3.evaluate("() => localStorage.clear()")
+    start(g3); g3.click("#btn-menu"); g3.wait_for_selector("#menu[open]")
+    g3.set_input_files("#datei", pfad_u); g3.wait_for_selector("#team-form:not([hidden])")
+    check("Auf dem neuen Gerät sind die Noten da, und das Formular fragt nur noch die Passphrase",
+          g3.evaluate("() => JSON.parse(localStorage.getItem('rbf27.rate'))") == inhalt_u["rate"]
+          and g3.input_value("#tf-link") == TEAM["teamId"] and g3.input_value("#tf-pass") == "")
+    g3.fill("#tf-pass", TEAM["pass"]); g3.click("#tf-los"); g3.wait_for_timeout(500)
+    check("Nach der Passphrase führt es dieselbe Mitgliedskennung weiter - kein zweites Mitglied",
+          g3.evaluate("() => JSON.parse(localStorage.getItem('rbf27.team'))")["memberId"] == "geraetEins")
+    ctx3.close()
     check("Keine JS-Fehler im Team-Abgleich", not g1.fehler and not g2.fehler, str((g1.fehler + g2.fehler)[:2]))
     ctx1.close(); ctx2.close()
     b.close()

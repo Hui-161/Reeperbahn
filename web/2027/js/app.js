@@ -3,7 +3,7 @@
 import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, ETIKETTEN, kurzwort, ohneUrteil, vielversprechend, AB_NOTEN, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
-import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit } from './zeit.js';
+import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit, vorschlag } from './zeit.js';
 import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 
@@ -12,6 +12,7 @@ const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})
             sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
             dran: null,             // der Act, der im Durchhoeren gerade dran ist
             tag: null, bis: 3,      // Zeitleiste: Festivaltag und "Noten bis"
+            vorschlag: null,        // Zeitleiste: die Auftritte des gerade gezeigten Vorschlags
             teamLeiste: false,      // Zeitleiste nach dem Schnitt im Team statt nach der eigenen Note
             min: null,              // Karte: gewaehlte Uhrzeit in Festivalminuten; null = jetzt bzw. 21 Uhr
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
@@ -146,7 +147,9 @@ function karte(a, sh = null) {
   if (n > 1 && !tageKurz.includes(' ')) tageKurz += ' ' + tm.map((s) => s.t.slice(11, 16)).join(' ');
   const links = sh
     ? `<span class="act-zeit">${sh.tbd ? '<small>Zeit offen</small>'
-        : `<b>${sh.t.slice(11, 16)}</b>${sh.e ? `<small>–${sh.e.slice(11, 16)}</small>` : ''}`}</span>`
+        : `<b>${sh.t.slice(11, 16)}</b>${sh.e ? `<small>–${sh.e.slice(11, 16)}</small>` : ''}`}${
+        aenderungJe.has(String(sh.id)) ? `<small class="geaendert" title="${esc(aenderungJe.get(String(sh.id)).what)}">⟳ ${
+          esc(AENDERUNG[aenderungJe.get(String(sh.id)).kind] || '')}</small>` : ''}</span>`
     : (a.img ? `<img class="act-bild" src="${esc(a.img)}" alt="" loading="lazy" decoding="async" width="72" height="72">`
              : '<span class="act-bild act-ohne" aria-hidden="true">♪</span>');
   const unter = sh
@@ -548,6 +551,14 @@ function zeitZeichnen() {
   $('#zeit-konflikte').innerHTML = kon.length ? `<span class="klein"><b>${kon.length}</b> ${kon.length === 1 ? 'Konflikt' : 'Konflikte'}</span>`
     + kon.map((c) => `<button type="button" class="chip konflikt" data-konflikt="${esc(c.a.sh.id)}|${esc(c.b.sh.id)}">${
       uhr(Math.max(c.a.start, c.b.start))} ${esc(c.a.act.n)} ↔ ${esc(c.b.act.n)}</button>`).join('') : '';
+  // Vorschlag: die App schlaegt eine Folge vor, uebernommen wird sie erst auf Tipp.
+  const vor = S.vorschlag ? new Set(vorschlag(L.kaesten, toleranz()).map((x) => String(x.sh.id))) : null;
+  const neuDabei = vor ? [...vor].filter((x) => !mine.fest.has(x)).length : 0;
+  $('#zeit-vorschlag').innerHTML = !L.kaesten.length ? '' : (vor
+    ? `<span class="klein"><b>${vor.size}</b> Konzerte vorgeschlagen${neuDabei ? '' : ', alle schon festgehalten'}</span>
+       ${neuDabei ? '<button type="button" class="chip" data-vornehmen>Übernehmen</button>' : ''}
+       <button type="button" class="chip" data-vorweg>Verwerfen</button>`
+    : '<button type="button" class="chip" data-vorschlag title="Die App schlägt aus deinen Noten eine Folge für den Abend vor">Abend vorschlagen</button>');
   if (!L.kaesten.length) {
     feld.innerHTML = `<p class="leer"><b>Für ${tagName(S.tag)} steht noch nichts in der Leiste.</b>
       Sie zeigt Acts mit Note bis ${S.bis} und Favoriten. Bewerte ein paar Acts oder stell „Noten bis“ höher.</p>`;
@@ -574,7 +585,8 @@ function zeitZeichnen() {
     const sid = String(k.sh.id);
     b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) + ' n-' + stufe(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}${
       k.fest ? ' fest' : ''}${k.raus ? ' raus' : ''}${imKonflikt.has(sid) ? ' konflikt' : ''}${
-      gesehenS.has(sid) ? ' gesehen' : (mine.gesehenActs.has(k.act.id) ? ' anderswo' : '')}`;
+      gesehenS.has(sid) ? ' gesehen' : (mine.gesehenActs.has(k.act.id) ? ' anderswo' : '')}${
+      vor ? (vor.has(sid) ? ' vorgeschlagen' : ' nicht-vorgeschlagen') : ''}`;
     b.dataset.zeitact = k.act.id;
     b.dataset.zeitshow = sid;
     b.dataset.dauer = dauer;
@@ -831,6 +843,31 @@ function teamWoerter(a) {
   return z.length ? `<p class="klein">${z.map(([n, w]) => `${esc(n)}: ${w.map(esc).join(', ')}`).join(' · ')}</p>` : '';
 }
 
+/* Aenderungen am Programm: verschoben, neu, gestrichen. Die Datei baut der
+   taegliche Abgleich; hier steht sie als Liste und als Marke am Auftritt. */
+let aenderungen = [];
+const aenderungJe = new Map();
+const AENDERUNG = { moved: 'verschoben', added: 'neu', removed: 'gestrichen' };
+async function aenderungenLaden() {
+  try {
+    const res = await fetch(PROBE ? '../2026/data/changes.json' : 'data/changes.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    aenderungen = (await res.json()).entries || [];
+    for (const e of aenderungen) if (e.show != null && !aenderungJe.has(String(e.show))) aenderungJe.set(String(e.show), e);
+  } catch (e) { /* ohne Netz gibt es eben keine Liste */ }
+}
+function aenderungenZeigen() {
+  const d = $('#wahl');
+  d.dataset.paar = '';
+  d.innerHTML = `<div class="blatt-kopf"><h2>Änderungen am Programm</h2><button class="icon-btn" data-zu aria-label="Schließen">✕</button></div>
+    ${aenderungen.length ? `<ul class="aenderungen">${aenderungen.slice(0, 60).map((e) => `<li class="ae-${esc(e.kind)}">
+        <span class="etikett">${esc(AENDERUNG[e.kind] || e.kind)}</span> <b>${esc(e.act)}</b>
+        <span class="klein">${esc(e.what)}${e.from || e.to ? `: ${esc(e.from || '–')} → ${esc(e.to || '–')}` : ''}
+          · bemerkt am ${new Date(e.at).toLocaleDateString('de-DE')}</span></li>`).join('')}</ul>`
+      : '<p class="leer"><b>Noch keine Änderungen.</b> Verschiebungen, Nachträge und Absagen stehen hier, sobald das Festival etwas ändert.</p>'}`;
+  if (!d.open) d.showModal();
+}
+
 /* Rueckblick: gesehene Konzerte, zu denen das Urteil noch fehlt, mit der Skala gleich daneben. */
 function rueckblick() {
   const l = ohneUrteil(S.data, mine);
@@ -1039,6 +1076,16 @@ document.addEventListener('click', (e) => {
     merkeAbend(); $('#wahl').close(); zeitZeichnen();
     return;
   }
+  if (t.closest('[data-vorschlag]')) { S.vorschlag = true; zeitZeichnen(); return; }
+  if (t.closest('[data-vorweg]')) { S.vorschlag = null; zeitZeichnen(); return; }
+  if (t.closest('[data-vornehmen]')) {
+    const L2 = leiste(S.data, S.tag, mine, S.bis, zeitOpt());
+    for (const x of vorschlag(L2.kaesten, toleranz())) { mine.fest.add(String(x.sh.id)); mine.raus.delete(String(x.sh.id)); }
+    S.vorschlag = null; merkeAbend(); zeitZeichnen();
+    toast('Vorschlag übernommen. Einzelne Auftritte änderst du über den Tipp auf den Kasten.', 4500);
+    return;
+  }
+  if (t.closest('[data-aenderungen]')) { if ($('#menu').open) $('#menu').close(); aenderungenZeigen(); return; }
   if (t.closest('[data-teamleiste]')) { S.teamLeiste = !S.teamLeiste; zeitZeichnen(); return; }
   const auf = t.closest('[data-aufdecken]');
   if (auf) {
@@ -1049,7 +1096,7 @@ document.addEventListener('click', (e) => {
   const za = t.closest('[data-zeitact]');
   if (za) { detail(za.dataset.zeitact); return; }
   const tg = t.closest('[data-tag]');
-  if (tg) { S.tag = tg.dataset.tag; S.min = null; if (S.sicht === 'karte') karteZeichnen(); else zeitZeichnen(); return; }
+  if (tg) { S.tag = tg.dataset.tag; S.min = null; S.vorschlag = null; if (S.sicht === 'karte') karteZeichnen(); else zeitZeichnen(); return; }
   if (t.closest('[data-ortzu]')) { $('#ort').hidden = true; offenerOrt = null; return; }
   const bs = t.closest('[data-bis]');
   if (bs) { S.bis = +bs.dataset.bis; zeitZeichnen(); return; }
@@ -1186,7 +1233,7 @@ $('#team-raus').addEventListener('click', () => {
 });
 
 /* Team einrichten, beitreten, Link zeigen. */
-let teamArt = 'neu';
+let teamArt = 'neu', umzug = null;
 function teamFormular(art, kennung = '') {
   teamArt = art;
   $('#tf-link-zeile').hidden = art === 'neu';
@@ -1206,7 +1253,9 @@ $('#team-form').addEventListener('submit', (e) => {
   if (teamArt === 'bei' && !kennung) return fehler('Darin steckt keine Team-Kennung. Füge den ganzen Beitrittslink ein.');
   if (!name) return fehler('Gib einen Namen an, unter dem dich die anderen sehen.');
   if (pass.length < 12) return fehler('Die Passphrase ist zu kurz. Sie braucht mindestens 12 Zeichen.');
-  if (teamArt === 'neu') team.einrichten(name, pass); else team.beitreten(kennung, name, pass);
+  if (teamArt === 'neu') team.einrichten(name, pass);
+  else if (teamArt === 'umzug' && umzug && umzug.teamId === kennung) team.umziehen(kennung, umzug.memberId, name, pass);
+  else team.beitreten(kennung, name, pass);
   $('#tf-pass').value = '';
   bekannte = []; store.set('mitglieder', []); letzteSuche = 0;
   $('#menu').close();
@@ -1224,8 +1273,14 @@ $('#team-link').addEventListener('click', async () => {
 
 $('#sichern').addEventListener('click', () => {
   // Die Passphrase des Teams gehoert in keine Datei.
-  const blob = new Blob([JSON.stringify({ kind: 'rbf27-auswahl', version: 1, rate: mine.rate,
-    rateSeen: mine.rateSeen, fav: [...mine.fav], note: mine.note }, null, 1)], { type: 'application/json' });
+  // Version 2 nimmt alles mit, was beim Umzug auf ein neues Geraet fehlen wuerde - auch die
+  // Team-Identitaet, damit das neue Geraet kein zweites Mitglied wird. Nur die Passphrase nicht.
+  const c = team.config;
+  const blob = new Blob([JSON.stringify({ kind: 'rbf27-auswahl', version: 2, rate: mine.rate,
+    rateSeen: mine.rateSeen, fav: [...mine.fav], note: mine.note,
+    fest: [...mine.fest], raus: [...mine.raus], seenShow: [...mine.seenShow], tags: mine.tags,
+    spaeter: [...mine.spaeter], woerter: eigeneWoerter, aufgedeckt: [...aufgedeckt],
+    team: c ? { teamId: c.teamId, memberId: c.memberId, name: c.name } : null }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'reeperbahn-2027-auswahl.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -1240,9 +1295,25 @@ $('#datei').addEventListener('change', async () => {
   if (d.kind !== 'rbf27-auswahl') { toast('Das ist keine Sicherung dieser App (2027).'); return; }
   Object.assign(mine.rate, d.rate || {}); Object.assign(mine.rateSeen, d.rateSeen || {});
   Object.assign(mine.note, d.note || {}); (d.fav || []).forEach((id) => mine.fav.add(+id));
+  for (const [k, menge] of [['fest', mine.fest], ['raus', mine.raus], ['seenShow', mine.seenShow], ['spaeter', mine.spaeter]]) {
+    (d[k] || []).forEach((x) => menge.add(k === 'spaeter' ? +x : String(x)));
+    store.set(k, [...menge]);
+  }
+  for (const [id, w] of Object.entries(d.tags || {})) mine.tags[id] = [...new Set([...(mine.tags[id] || []), ...w])];
+  eigeneWoerter = [...new Set([...eigeneWoerter, ...(d.woerter || [])])];
+  (d.aufgedeckt || []).forEach((x) => aufgedeckt.add(+x));
+  store.set('tags', mine.tags); store.set('woerter', eigeneWoerter); store.set('aufgedeckt', [...aufgedeckt]);
   store.set('rate', mine.rate); store.set('rateSeen', mine.rateSeen);
   store.set('note', mine.note); store.set('fav', [...mine.fav]);
-  $('#menu').close(); zeichnen(); abgleichBald(); toast('Sicherung übernommen.');
+  zeichnen(); abgleichBald();
+  // Umzug: die Datei nennt das Team, aber nicht die Passphrase - die wird einmal eingegeben.
+  if (d.team && d.team.teamId && d.team.memberId && !team.config) {
+    umzug = d.team; teamFormular('umzug', d.team.teamId);
+    $('#tf-name').value = d.team.name || 'Ich';
+    toast('Sicherung übernommen. Gib jetzt die Passphrase des Teams ein, dann führt dieses Gerät dieselbe Kennung weiter.', 7000);
+    return;
+  }
+  $('#menu').close(); toast('Sicherung übernommen.');
 });
 
 /* ---------- Team-Abgleich ----------
@@ -1317,7 +1388,8 @@ addEventListener('online', laden);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) abgleich(false); });
 setInterval(() => { if (!document.hidden) abgleich(false); }, 90000);
 
-laden().then(() => {
+laden().then(aenderungenLaden).then(() => {
+  if (aenderungJe.size && S.sicht === 'liste') zeichnen();
   const link = location.hash.match(/team=([A-Za-z0-9_-]{16,37})/);
   if (link) {
     history.replaceState(null, '', location.pathname + location.search);
