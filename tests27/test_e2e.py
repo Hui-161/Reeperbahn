@@ -798,6 +798,72 @@ with sync_playwright() as p:
     ctx3.close()
     check("Keine JS-Fehler im Team-Abgleich", not g1.fehler and not g2.fehler, str((g1.fehler + g2.fehler)[:2]))
     ctx1.close(); ctx2.close()
+    # --- Bericht, Excel und JSON, geprobt am Programm 2026 ---
+    import zipfile as _zf, tempfile as _tf2
+    ctx, pg = neu(b)
+    p26 = json.loads(urllib.request.urlopen(BASE + "/2026/data/lineup.json").read())
+    mz = [s_ for s_ in p26["shows"] if not s_.get("tbd") and s_.get("e")]
+    wahl_ = mz[:6]; ids_ = [p26["acts"][s_["a"]]["id"] for s_ in wahl_]
+    rate_ = {str(i): 2 for i in ids_}; nach_ = {str(ids_[0]): 1, str(ids_[1]): 4}
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("""([sids, rate, nach, a0]) => { localStorage.clear();
+      const s = (k, v) => localStorage.setItem('rbf27probe.' + k, JSON.stringify(v));
+      s('rate', rate); s('rateSeen', nach); s('seenShow', sids.slice(0, 5)); s('tags', { [a0]: ['tanzbar'] });
+      s('note', { [a0]: 'geheime Notiz' });
+      s('andere', [{ id: 'x', name: 'Zwei', rate: {}, seenShow: [sids[5]] }]); }""",
+      [[str(s_["id"]) for s_ in wahl_], rate_, nach_, str(ids_[0])])
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]"); pg.click("#bericht-auf"); pg.wait_for_selector("#bericht h2")
+    n_acts = len(set(ids_)); n_orte = len({s_["v"] for s_ in wahl_ if s_.get("v") is not None})
+    zahlen = pg.locator(".b-zahlen b").all_inner_texts()
+    check("Der Bericht zählt Konzerte, Acts und Spielorte - der Haken des Teams zählt mit",
+          zahlen[:3] == [str(len(wahl_)), str(n_acts), str(n_orte)], str(zahlen))
+    check("Im Bericht steht nur der Bericht: Kopf, Reiter und Menü sind weg",
+          pg.locator(".top").is_hidden() and pg.locator(".tabs").is_hidden() and not pg.locator("#menu").is_visible())
+    erster = pg.locator(".b-liste").first.locator("li").first
+    check("Oben steht der Act mit dem besten Urteil, mit Erwartung → Urteil und seinem Etikett",
+          p26["acts"][wahl_[0]["a"]]["n"] in erster.inner_text() and "tanzbar" in erster.inner_text()
+          and erster.locator(".note").count() == 2, erster.inner_text()[:80])
+    check("Besser und schwächer als erwartet sind getrennt aufgeführt",
+          pg.locator("#bericht h3", has_text="Besser als erwartet").count() == 1
+          and pg.locator("#bericht h3", has_text="Schwächer als erwartet").count() == 1)
+    check("Der Bericht läuft bei 390 px nicht über den Rand",
+          pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"))
+    pg.emulate_media(media="print")
+    check("Beim Drucken bleibt nur der Bericht übrig, ohne Knöpfe und auf hellem Papier",
+          pg.locator(".b-knoepfe").is_hidden() and pg.locator("#bericht-zu").is_hidden() and pg.locator("#toast").is_hidden()
+          and pg.locator("#bericht h2").is_visible()
+          and pg.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(255, 255, 255)")
+    pg.emulate_media(media="screen", color_scheme="dark"); pg.emulate_media(media="print", color_scheme="dark")
+    check("Auch aus der dunklen Ansicht druckt er dunkle Schrift auf Weiß",
+          pg.evaluate("() => getComputedStyle(document.querySelector('#bericht h2')).color") == "rgb(18, 17, 26)")
+    pg.emulate_media(media="screen", color_scheme="light")
+    with pg.expect_download() as dx: pg.click('#bericht [data-export="xlsx"]')
+    px = _tf2.NamedTemporaryFile(suffix=".xlsx", delete=False).name; dx.value.save_as(px)
+    import openpyxl as _ox
+    wb = _ox.load_workbook(px)
+    ws = wb["Konzerte gesehen"]; kopf_ = [c.value for c in ws[1]]
+    check("Die Excel-Datei ist gültig und hat vier Blätter",
+          _zf.ZipFile(px).testzip() is None and wb.sheetnames == ["Konzerte gesehen", "Acts", "Spielorte", "Line-up komplett"], str(wb.sheetnames))
+    check("Darin: sechs Konzerte, das komplette Line-up und Noten als Zahlen",
+          ws.max_row == len(wahl_) + 1 and wb["Line-up komplett"].max_row == len(p26["shows"]) + 1
+          and isinstance(ws.cell(2, kopf_.index("Erwartung") + 1).value, (int, float))
+          and dx.value.suggested_filename == "reeperbahn-2026.xlsx", f"{ws.max_row} {wb['Line-up komplett'].max_row}")
+    with pg.expect_download() as dj: pg.click('#bericht [data-export="json"]')
+    pj = _tf2.NamedTemporaryFile(suffix=".json", delete=False).name; dj.value.save_as(pj)
+    ej = json.load(open(pj, encoding="utf-8"))
+    check("Der JSON-Export trägt dieselben Blätter als benannte Zeilen und nichts vom Team",
+          ej["kind"] == "rbf27-export" and len(ej["blaetter"]["Konzerte gesehen"]) == len(wahl_)
+          and ej["blaetter"]["Acts"][0]["Urteil"] == 1 and "team" not in ej and "pass" not in open(pj, encoding="utf-8").read().lower().replace("passt", ""),
+          str(list(ej)))
+    pg.click("#bericht-zu")
+    check("Schließen führt zurück in die App", pg.locator("#bericht").is_hidden() and pg.locator(".tabs").is_visible())
+    pg.evaluate("() => { localStorage.removeItem('rbf27probe.seenShow'); localStorage.removeItem('rbf27probe.andere'); }")
+    pg.reload(); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]"); pg.click("#bericht-auf"); pg.wait_for_selector("#bericht h2")
+    check("Ohne abgehaktes Konzert erklärt der Bericht, wie er sich füllt", pg.locator("#bericht .leer-hinweis").is_visible())
+    check("Keine JS-Fehler im Bericht", not pg.fehler, str(pg.fehler[:2]))
+    ctx.close()
     b.close()
 
 print("\n" + ("ALLE PRUEFUNGEN BESTANDEN" if not FAILS else f"FEHLGESCHLAGEN: {FAILS}"))

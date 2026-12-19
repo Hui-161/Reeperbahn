@@ -1,12 +1,12 @@
 /* Offline-Betrieb. Netz zuerst, Cache als Rueckfall: die Dateien tragen
    keine Version im Namen, und "Cache zuerst" lieferte 2026 gemischte Staende
    aus altem CSS und neuem JavaScript. */
-const V = 'rbf27-v16';
+const V = 'rbf27-v17';
 const ZEIT_MS = 2500;
 const HUELLE = ['./', 'index.html', 'style.css', 'js/app.js', 'js/kern.js', 'js/zeit.js', 'js/ort.js',
                 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
                 'vendor/leaflet/leaflet.markercluster.js', 'vendor/leaflet/MarkerCluster.css', 'js/speicher.js',
-                'js/team.js', 'icon.svg', 'manifest.webmanifest'];
+                'js/team.js', 'js/bericht.js', 'js/xlsx.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(HUELLE)).then(() => self.skipWaiting()));

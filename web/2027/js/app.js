@@ -6,6 +6,8 @@ import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher
 import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit, vorschlag } from './zeit.js';
 import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
+import { bilanz, blaetter } from './bericht.js';
+import { build as xlsxBauen } from './xlsx.js';
 
 const $ = (s) => document.querySelector(s);
 const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})), box: null, q: '', spielt: null,
@@ -1269,6 +1271,74 @@ $('#team-link').addEventListener('click', async () => {
   $('#team-teilen').hidden = false;
   $('#team-link-feld').select();
   try { await navigator.clipboard.writeText(link); toast('Link kopiert.'); } catch (e) { /* dann von Hand aus dem Feld */ }
+});
+
+/* ---------- Bericht: was vom Festival bleibt ---------- */
+
+const jahrZahl = () => (PROBE ? 2026 : S.data.edition || 2027);
+const jahrName = () => jahrZahl() + (PROBE ? ' (Probe)' : '');
+function berichtZeichnen() {
+  const b = bilanz(S.data, mine, gesehenSids());
+  const marke = (n, nach) => (n ? `<span class="note n-${stufe(n)}${nach ? ' nach' : ''}">${notenText(n)}</span>` : '<span class="note leer">–</span>');
+  const zeileAct = (a, i) => `<li><span class="rang">${i + 1}</span><div><b>${esc(a.act.n)}</b>${a.mal > 1 ? ` <span class="klein inline">${a.mal}× gesehen</span>` : ''}
+      ${a.etiketten.length ? `<span class="klein">${a.etiketten.map(esc).join(' · ')}</span>` : ''}
+      ${a.notiz ? `<span class="klein">✎ ${esc(a.notiz)}</span>` : ''}</div>
+      <span class="noten-paar">${a.erwartung && a.urteil ? `${marke(a.erwartung)}<span aria-hidden="true">→</span>` : ''}${marke(a.note, !!a.urteil)}</span></li>`;
+  const sprung = (liste, titel) => (liste.length ? `<section><h3>${titel}</h3><ol class="b-liste">${liste.slice(0, 8).map(zeileAct).join('')}</ol></section>` : '');
+  const kopf = `<div class="blatt-kopf b-kopf"><div><h2>Reeperbahn Festival ${esc(jahrName())}</h2>
+      <p class="klein">Bericht${b.tage.length ? ` · ${b.tage.map((t) => tagName(t)).join(' · ')}` : ''}</p></div>
+      <button class="icon-btn" id="bericht-zu" aria-label="Bericht schließen">✕</button></div>
+    <div class="knoepfe b-knoepfe"><button type="button" id="bericht-druck">Als PDF drucken</button>
+      <button type="button" data-export="xlsx">Excel-Datei</button><button type="button" data-export="json">Alles als JSON</button></div>`;
+  if (!b.konzerte.length) {
+    $('#bericht').innerHTML = `${kopf}<p class="leer-hinweis">Noch kein Konzert abgehakt. Der Bericht füllt sich, sobald ihr bei einem Auftritt „✓ Gesehen“ antippt — im Blatt des Acts oder im Rückblick.</p>`;
+    return;
+  }
+  $('#bericht').innerHTML = `${kopf}
+    <div class="b-zahlen">
+      <div><b>${b.konzerte.length}</b><span>Konzerte</span></div><div><b>${b.acts.length}</b><span>Acts</span></div>
+      <div><b>${b.spielorte.length}</b><span>Spielorte</span></div><div><b>${esc(b.dauer)}</b><span>vor der Bühne</span></div>
+    </div>
+    ${b.ohneUrteil ? `<p class="klein b-luecke">${b.ohneUrteil} ${b.ohneUrteil === 1 ? 'Act hat' : 'Acts haben'} noch kein Urteil nach dem Konzert — dort zählt die Erwartung. <button type="button" class="link" data-rueck>Rückblick öffnen</button></p>` : ''}
+    <section><h3>Die besten Konzerte</h3><ol class="b-liste">${b.topActs.slice(0, 10).map(zeileAct).join('')}</ol></section>
+    ${sprung(b.besser, 'Besser als erwartet')}${sprung(b.schlechter, 'Schwächer als erwartet')}
+    <section><h3>Spielorte</h3><div class="b-tabelle"><table><thead><tr><th>Spielort</th><th>Konzerte</th><th>Ø Note</th></tr></thead><tbody>
+      ${b.spielorte.map((s) => `<tr><td>${esc(s.ort.n)}</td><td>${s.konzerte}</td><td>${s.schnitt == null ? '–' : String(s.schnitt).replace('.', ',')}</td></tr>`).join('')}</tbody></table></div></section>
+    ${b.etiketten.length ? `<section><h3>Etiketten</h3><p class="b-woerter">${b.etiketten.map((e) => `<span>${esc(e.wort)} <b>${e.n}</b></span>`).join('')}</p></section>` : ''}
+    <section><h3>Alle Konzerte</h3>${b.tage.map((t) => `<h4>${tagName(t)}</h4><ul class="b-konzerte">${b.konzerte.filter((k) => k.sh.d === t).map((k) =>
+      `<li><span class="b-uhr">${k.sh.tbd ? '' : uhr(k.sh.t)}</span><span><b>${esc(k.act.n)}</b>${k.sh.v != null && !S.data.venues[k.sh.v].offen ? ` · ${esc(S.data.venues[k.sh.v].n)}` : ''}</span>${marke(k.urteil || k.erwartung, !!k.urteil)}</li>`).join('')}</ul>`).join('')}</section>
+    <p class="klein b-fuss">Note mit Pfeil: Urteil nach dem Konzert. Ohne Pfeil: die Erwartung davor.</p>`;
+}
+function berichtAuf(auf) {
+  if (auf) { berichtZeichnen(); for (const d of document.querySelectorAll('dialog[open]')) d.close(); }
+  $('#bericht').hidden = !auf;
+  document.body.classList.toggle('bericht-offen', auf);
+  if (auf) window.scrollTo(0, 0);
+}
+function herunterladen(inhalt, typ, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([inhalt], { type: typ })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function exportieren(art) {
+  const b = bilanz(S.data, mine, gesehenSids()), bl = blaetter(S.data, mine, b), jahr = jahrZahl();
+  if (art === 'xlsx') {
+    herunterladen(xlsxBauen(bl), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `reeperbahn-${jahr}.xlsx`);
+  } else {
+    // Dieselben Blaetter als Liste von Zeilen mit Spaltennamen. Team und Passphrase stehen nicht darin.
+    const zeilen = (rows) => rows.slice(1).map((r) => Object.fromEntries(rows[0].map((k, i) => [k, r[i]])));
+    herunterladen(JSON.stringify({ kind: 'rbf27-export', version: 1, jahr, erstellt: new Date().toISOString(),
+      minuten: b.minuten, blaetter: Object.fromEntries(bl.map((x) => [x.name, zeilen(x.rows)])) }, null, 1),
+      'application/json', `reeperbahn-${jahr}-export.json`);
+  }
+  toast('Datei erstellt.');
+}
+$('#bericht-auf').addEventListener('click', () => berichtAuf(true));
+document.addEventListener('click', (e) => {
+  const ex = e.target.closest('[data-export]');
+  if (ex) exportieren(ex.dataset.export);
+  if (e.target.closest('#bericht-zu')) berichtAuf(false);
+  if (e.target.closest('#bericht-druck')) window.print();
 });
 
 $('#sichern').addEventListener('click', () => {

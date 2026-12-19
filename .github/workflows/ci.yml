@@ -31,7 +31,7 @@ jobs:
         run: node web/test_archive.mjs
 
       - name: Rechnung der App 2027 testen
-        run: node tests27/test_kern.mjs && node tests27/test_zeit.mjs && node tests27/test_ort.mjs
+        run: node tests27/test_kern.mjs && node tests27/test_zeit.mjs && node tests27/test_ort.mjs && node tests27/test_bericht.mjs
 
       - name: Web-Daten aus dem eingecheckten Snapshot bauen
         run: python3 build_web.py --offline || python3 build_web.py

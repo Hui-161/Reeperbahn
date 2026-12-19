@@ -563,3 +563,48 @@ body.hat-player .toast { bottom: calc(15rem + env(safe-area-inset-bottom)); }
 .aenderungen { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; font-size: .9rem; }
 .aenderungen .klein { display: block; }
 .ae-removed b { text-decoration: line-through; }
+
+/* ---------- Bericht ---------- */
+body.bericht-offen > .top, body.bericht-offen > .tabs, body.bericht-offen > #player,
+body.bericht-offen main > *:not(#bericht) { display: none !important; }
+.bericht { max-width: 46rem; margin: 0 auto; padding: max(env(safe-area-inset-top), .75rem) .9rem 2rem; display: grid; gap: 1rem; }
+.bericht h2 { margin: 0; font-size: 1.3rem; } .bericht h3 { margin: 0 0 .4rem; font-size: 1rem; color: var(--akzent); }
+.bericht h4 { margin: .6rem 0 .2rem; font-size: .9rem; color: var(--tinte-weich); }
+.bericht section { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 18px; padding: .8rem .9rem; }
+.b-kopf > div { flex: 1; min-width: 0; }
+.b-zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; }
+.b-zahlen div { background: var(--senke); border-radius: 18px; padding: .7rem .5rem; text-align: center; }
+.b-zahlen b { display: block; font-size: 1.5rem; color: var(--akzent); line-height: 1.2; }
+.b-zahlen span { font-size: .85rem; color: var(--tinte-weich); }
+.b-liste, .b-konzerte { list-style: none; margin: 0; padding: 0; }
+.b-liste li, .b-konzerte li { display: flex; gap: .6rem; align-items: start; padding: .4rem 0; border-top: 1px solid var(--linie); }
+.b-liste li:first-child, .b-konzerte li:first-child { border-top: 0; }
+.b-liste li > div, .b-konzerte li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.b-liste .klein { display: block; } .b-liste .klein.inline { display: inline; }
+.rang { min-width: 1.6rem; color: var(--tinte-blass); font-variant-numeric: tabular-nums; }
+.b-uhr { min-width: 3rem; color: var(--tinte-weich); font-variant-numeric: tabular-nums; }
+.noten-paar { display: flex; gap: .25rem; align-items: center; flex: none; }
+.bericht .note.leer { background: var(--senke); color: var(--tinte-blass); }
+.b-tabelle { overflow-x: auto; } .b-tabelle table { width: 100%; border-collapse: collapse; }
+.b-tabelle th, .b-tabelle td { text-align: left; padding: .3rem .4rem; border-top: 1px solid var(--linie); }
+.b-tabelle thead th { border-top: 0; font-size: .85rem; color: var(--tinte-weich); }
+.b-tabelle td:nth-child(n+2), .b-tabelle th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.b-woerter { margin: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.b-woerter span { background: var(--senke); border-radius: 999px; padding: .15rem .6rem; font-size: .9rem; }
+.leer-hinweis { background: var(--senke); border-radius: 18px; padding: 1rem; margin: 0; }
+
+/* Drucken gibt es nur fuer den Bericht: helles Papier, keine Knoepfe, nichts zerrissen. */
+@media print {
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+    color-scheme: light;
+    --bg: #ffffff; --bg-top: #ffffff; --flaeche: #ffffff; --senke: #f1edf9; --tinte: #12111a; --tinte-weich: #403d4b;
+    --tinte-blass: #5b586a; --linie: #cec4e6; --akzent: #5730ce; --akzent-tinte: #ffffff;
+  }
+  body { background: #fff; padding: 0; }
+  body > *:not(main), main > *:not(#bericht), .b-knoepfe, #bericht-zu, .b-luecke button { display: none !important; }
+  .bericht { max-width: none; padding: 0; }
+  .bericht section { break-inside: auto; border-radius: 8px; }
+  .b-liste li, .b-konzerte li, .b-tabelle tr, .b-zahlen { break-inside: avoid; }
+  .bericht h3, .bericht h4 { break-after: avoid; }
+  .note, .b-zahlen div, .b-woerter span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

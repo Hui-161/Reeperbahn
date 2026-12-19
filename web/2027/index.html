@@ -63,6 +63,7 @@
     <p class="klein">Im Punkt steht das Kürzel des Spielorts, die Farbe und die kleine Zahl sind deine beste Note für das, was dort gerade läuft. Lila ohne Zahl: läuft, aber unbewertet. Grau: gerade nichts. Bündel zeigen die beste Note und wie viele Spielorte sie fassen.</p>
     <div id="ort" class="ort-blatt" hidden></div>
   </section>
+  <section id="bericht" class="bericht" aria-label="Bericht" hidden></section>
 </main>
 
 <nav class="tabs" aria-label="Ansicht">
@@ -149,6 +150,15 @@
       <button type="button" id="laden">Datei laden</button>
     </div>
     <input id="datei" type="file" accept="application/json,.json" hidden>
+  </section>
+  <section>
+    <h3>Nach dem Festival</h3>
+    <p class="klein">Was ihr gesehen habt, mit Urteil, Spielorten und Etiketten — zum Ansehen, Drucken oder Weiterrechnen.</p>
+    <div class="knoepfe">
+      <button type="button" id="bericht-auf">Bericht ansehen</button>
+      <button type="button" data-export="xlsx">Excel-Datei</button>
+      <button type="button" data-export="json">Alles als JSON</button>
+    </div>
   </section>
   <section>
     <h3>Vorjahr</h3>
