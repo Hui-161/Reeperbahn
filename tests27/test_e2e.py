@@ -20,7 +20,10 @@ lineup = json.loads(urllib.request.urlopen(APP + "data/lineup.json").read())
 acts = sorted(lineup["acts"], key=lambda a: a["n"].casefold())
 N = len(acts)
 A, B = acts[0], acts[1]
-TEAM = {"teamId": "TestTeam2027abcdefghij", "name": "Ich", "pass": "eine-lange-passphrase"}
+# Je Lauf ein eigenes Team: der Testserver merkt sich Dokumente ueber Laeufe hinweg, und Geraet zwei
+# zieht bei jedem Beitritt eine neue Mitgliedskennung - sonst staenden alte Doppelgaenger im Team.
+import secrets
+TEAM = {"teamId": "TestTeam27" + secrets.token_hex(6), "name": "Ich", "pass": "eine-lange-passphrase"}
 
 def neu(b, breite=390, **kw):
     ctx = b.new_context(viewport={"width": breite, "height": 844}, locale="de-DE", **kw)
