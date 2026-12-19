@@ -92,6 +92,7 @@ export function teamZuAct(actId, andere, eigeneNote, aufgedeckt = false) {
 export function meinDokument(mine, name) {
   return { name: name || 'Web', fav: [...mine.fav], seen: [], seenShow: [],
            rate: mine.rate, rateSeen: mine.rateSeen || {}, filters: [],
+           fest: [...(mine.fest || [])],      // was man fuer den Abend festgehalten hat - das Team sieht es
            at: new Date().toISOString() };
 }
 

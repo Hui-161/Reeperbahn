@@ -48,6 +48,7 @@
       <nav class="chips" id="zeit-tage" aria-label="Festivaltag"></nav>
       <nav class="chips" id="zeit-bis" aria-label="Noten bis"></nav>
     </div>
+    <div id="zeit-konflikte" class="chips konflikte" hidden></div>
     <div id="zeit-feld" class="zeit-feld"></div>
   </section>
   <section id="karte" class="karte" aria-label="Karte">
@@ -69,6 +70,8 @@
 </nav>
 
 <dialog id="detail" class="blatt" aria-label="Act"></dialog>
+
+<dialog id="wahl" class="blatt" aria-label="Entscheidungshilfe"></dialog>
 
 <dialog id="menu" class="blatt" aria-label="Menü">
   <div class="blatt-kopf">
@@ -94,6 +97,18 @@
       </select>
     </label>
     <div class="knoepfe"><button type="button" data-sicht="hoeren" data-zumenu>Durchhören öffnen</button></div>
+  </section>
+  <section>
+    <h3>Abend</h3>
+    <label class="zeile" title="Überschneiden sich zwei Wunsch-Acts um höchstens so viele Minuten, gilt das nicht als Konflikt.">Überschneidung zulassen
+      <select id="toleranz">
+        <option value="0">gar nicht</option>
+        <option value="5">5 min</option>
+        <option value="10">10 min</option>
+        <option value="15">15 min</option>
+        <option value="20">20 min</option>
+      </select>
+    </label>
   </section>
   <section>
     <h3>Team</h3>

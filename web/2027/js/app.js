@@ -3,7 +3,7 @@
 import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
-import { leiste, uhr, jetzt, programm } from './zeit.js';
+import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit } from './zeit.js';
 import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 
@@ -12,6 +12,7 @@ const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})
             sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
             dran: null,             // der Act, der im Durchhoeren gerade dran ist
             tag: null, bis: 3,      // Zeitleiste: Festivaltag und "Noten bis"
+            teamLeiste: false,      // Zeitleiste nach dem Schnitt im Team statt nach der eigenen Note
             min: null,              // Karte: gewaehlte Uhrzeit in Festivalminuten; null = jetzt bzw. 21 Uhr
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
             verlauf: [], zurueck: null,   // Durchhoeren: woher man kam, und der Act, zu dem man zurueckging
@@ -20,7 +21,9 @@ const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})
             frisch: new Set() };    // in dieser Sitzung bewertet: dort bleibt die Skala stehen     // nach dem ersten Anspielen laedt der Player von selbst
 probeFuellen();
 const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
-               fav: new Set(store.get('fav', [])), note: store.get('note', {}) };
+               fav: new Set(store.get('fav', [])), note: store.get('note', {}),
+               fest: new Set(store.get('fest', [])),      // Auftritte, die man fuer den Abend festhaelt
+               raus: new Set(store.get('raus', [])) };    // Auftritte, die man herausgenommen hat
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
 const alt = vorjahr();
 const aufgedeckt = new Set(store.get('aufgedeckt', []));
@@ -385,6 +388,53 @@ let kuerzel_ = null;
 const kuerzel = () => (kuerzel_ || (kuerzel_ = ortsKuerzel(S.data.venues)));
 const tagName = (iso) => `${WD[new Date(iso + 'T12:00:00').getDay()]} ${iso.slice(8)}.${iso.slice(5, 7)}.`;
 
+const toleranz = () => +store.get('toleranz', 10);
+/* Fuer die gemeinsame Zeitleiste: der Wert eines Acts ist der Schnitt im Team, wo er sichtbar ist. */
+function zeitOpt() {
+  if (!S.teamLeiste || !andere.length) return {};
+  return { wert: (act, note) => {
+    const t = teamZuAct(act.id, andere, note, aufgedeckt.has(act.id));
+    return t && !t.verdeckt && t.schnitt ? t.schnitt : note;
+  } };
+}
+/* Nur die Knoepfe nachziehen, nichts neu bauen: im Durchhören hielte ein Neuaufbau den Player an. */
+function griffeNeu(sid) {
+  for (const b of document.querySelectorAll(`[data-fest="${CSS.escape(sid)}"]`)) b.setAttribute('aria-pressed', String(mine.fest.has(sid)));
+  for (const b of document.querySelectorAll(`[data-raus="${CSS.escape(sid)}"]`)) b.setAttribute('aria-pressed', String(mine.raus.has(sid)));
+}
+const showVon = (sid) => S.data.shows.find((s) => String(s.id) === String(sid));
+const merkeAbend = () => { store.set('fest', [...mine.fest]); store.set('raus', [...mine.raus]); abgleichBald(); };
+
+/* Entscheidungshilfe: zwei gleichzeitige Wunsch-Acts nebeneinander. Was man
+   wissen will, um in fuenf Sekunden zu entscheiden: die Noten, ob einer noch
+   einmal spielt und ob es DORT wieder einen Konflikt gaebe. */
+function wahlOeffnen(sidA, sidB) {
+  const seite = (sid) => {
+    const sh = showVon(sid), a = S.data.acts[sh.a], z = spielzeit(sh, sh.d);
+    const t = teamZuAct(a.id, andere, mine.rate[a.id], aufgedeckt.has(a.id));
+    const mehr = weitere(S.data, sh);
+    const v = sh.v != null ? S.data.venues[sh.v] : null;
+    return `<div class="wahl-seite" data-wahlseite="${esc(sid)}">
+      <h3>${esc(a.n)}${marke(mine.rate[a.id])}${mine.fav.has(a.id) ? '<span class="herz-fremd">♥</span>' : ''}</h3>
+      <p class="klein"><b>${uhr(z.start)}–${uhr(z.ende)}</b> · ${esc(v ? `${kuerzel()[sh.v]} ${v.n}` : 'Spielort offen')}${v && v.cap ? ` · ${v.cap} Plätze` : ''}</p>
+      ${t && !t.verdeckt && t.schnitt ? `<p class="klein">Team: Schnitt ${notenText(t.schnitt)}</p>` : ''}
+      ${mehr.length ? mehr.map((s) => {
+          const mit = kollidiertMit(S.data, s, mine, toleranz());
+          return `<p class="klein">Spielt auch <b>${tagName(s.d).slice(0, 2)} ${s.t.slice(11, 16)}</b> — ${
+            mit.length ? 'dort gleichzeitig mit ' + mit.map((x) => esc(x.act.n)).join(', ') : 'dort ohne Konflikt'}.</p>`;
+        }).join('') : '<p class="klein"><b>Letzte Chance:</b> danach spielt der Act nicht mehr.</p>'}
+      <button type="button" class="gross" data-nehmen="${esc(sid)}">Den nehme ich</button>
+    </div>`;
+  };
+  const d = $('#wahl');
+  d.dataset.paar = `${sidA}|${sidB}`;
+  d.innerHTML = `<div class="blatt-kopf"><h2>Beide zur selben Zeit</h2><button class="icon-btn" data-zu aria-label="Schließen">✕</button></div>
+    <div class="wahl-paar">${seite(sidA)}${seite(sidB)}</div>
+    <div class="knoepfe mitte"><button type="button" data-nehmen="beide">Beide festhalten</button></div>
+    <p class="klein mitte-text">„Beide“ heißt: du bist bei beiden kurz. Festhalten geht vor der Überschneidung.</p>`;
+  if (!d.open) d.showModal();
+}
+
 /* Der Schnitt des Teams am Kasten. Verdeckt als "Ø?", solange man selbst nicht bewertet hat. */
 function schnittText(a, note) {
   const t = teamZuAct(a.id, andere, note, aufgedeckt.has(a.id));
@@ -404,9 +454,21 @@ function zeitZeichnen() {
     `<button type="button" class="chip" data-bis="${b}" aria-label="Noten bis ${b}"
       aria-pressed="${b === S.bis}">${b}</button>`).join('');
   if (nun) $('#zeit-tage').insertAdjacentHTML('beforeend', '<button type="button" class="chip jetzt" data-jetzt>Jetzt</button>');
-  const L = leiste(S.data, S.tag, mine, S.bis);
+  // Gemeinsame Zeitleiste: Auswahl und Reihenfolge nach dem Schnitt im Team. Verdecktes fliesst nicht ein.
+  if (andere.length) {
+    $('#zeit-bis').insertAdjacentHTML('beforeend', `<button type="button" class="chip" data-teamleiste
+      aria-pressed="${S.teamLeiste}" title="Auswahl und Reihenfolge nach dem Schnitt im Team">Team</button>`);
+  }
+  const L = leiste(S.data, S.tag, mine, S.bis, zeitOpt());
   const feld = $('#zeit-feld');
   feld.textContent = '';
+  // Konflikte zwischen Wunsch-Acts stehen ueber der Leiste, zum Antippen.
+  const kon = konflikte(L.kaesten, toleranz());
+  const imKonflikt = new Set(kon.flatMap((c) => [String(c.a.sh.id), String(c.b.sh.id)]));
+  $('#zeit-konflikte').hidden = !kon.length;
+  $('#zeit-konflikte').innerHTML = kon.length ? `<span class="klein"><b>${kon.length}</b> ${kon.length === 1 ? 'Konflikt' : 'Konflikte'}</span>`
+    + kon.map((c) => `<button type="button" class="chip konflikt" data-konflikt="${esc(c.a.sh.id)}|${esc(c.b.sh.id)}">${
+      uhr(Math.max(c.a.start, c.b.start))} ${esc(c.a.act.n)} ↔ ${esc(c.b.act.n)}</button>`).join('') : '';
   if (!L.kaesten.length) {
     feld.innerHTML = `<p class="leer"><b>Für ${tagName(S.tag)} steht noch nichts in der Leiste.</b>
       Sie zeigt Acts mit Note bis ${S.bis} und Favoriten. Bewerte ein paar Acts oder stell „Noten bis“ höher.</p>`;
@@ -430,19 +492,29 @@ function zeitZeichnen() {
     const b = document.createElement('button');
     const dauer = k.ende - k.start;
     b.type = 'button';
-    b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) + ' n-' + stufe(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}`;
+    const sid = String(k.sh.id);
+    b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) + ' n-' + stufe(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}${
+      k.fest ? ' fest' : ''}${k.raus ? ' raus' : ''}${imKonflikt.has(sid) ? ' konflikt' : ''}`;
     b.dataset.zeitact = k.act.id;
+    b.dataset.zeitshow = sid;
     b.dataset.dauer = dauer;
     b.style.top = `${(k.start - L.t0) * PX_JE_MIN}px`;
     b.style.height = `${Math.max(20, dauer * PX_JE_MIN - 2)}px`;
     b.style.left = `${RAND + k.spur * (breit + 4)}px`;
     b.style.width = `${breit}px`;
     const ort = k.sh.v != null ? S.data.venues[k.sh.v].n : 'Spielort offen';
-    b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`;
+    const mehr = weitere(S.data, k.sh);
+    // Wer im Team diesen Auftritt festgehalten hat - als Anfangsbuchstaben am Kasten.
+    const teamFest = andere.filter((o) => (o.fest || []).includes(sid)).map((o) => (o.name || '?').slice(0, 1).toUpperCase());
+    b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`
+      + (k.wunsch ? (mehr.length ? ` · auch ${mehr.map((s) => `${tagName(s.d).slice(0, 2)} ${s.t.slice(11, 16)}`).join(', ')}` : ' · letzte Chance') : '')
+      + (k.fest ? ' · festgehalten' : '') + (k.raus ? ' · nicht heute' : '');
     // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
     // Nichts liegt uebereinander: die Note steht in der Zeile neben dem Namen und nimmt ihm lieber Breite.
     b.innerHTML = `<span class="zeit-kopfzeile"><span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}</span>
-      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b>${schnittText(k.act, k.note)}</span>`;
+      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b>${schnittText(k.act, k.note)}${
+        k.wunsch && !mehr.length ? ' · <span class="letzte" title="Danach spielt der Act nicht mehr">letzte</span>' : ''}${
+        teamFest.length ? ` · <span class="teamfest" title="Im Team festgehalten">${esc(teamFest.join(''))}</span>` : ''}</span>`;
     flaeche.append(b);
   }
   if (nun && nun.tag === S.tag && nun.min >= L.t0 && nun.min <= L.t1) {
@@ -644,9 +716,23 @@ function auftritte(a) {
   const ai = S.data.acts.indexOf(a);
   const l = S.data.shows.filter((s) => s.a === ai && !s.tbd);
   if (!l.length) return '';
-  return `<section><h3>Auftritte</h3><ul class="termine">${l.map((s) =>
-    `<li><b>${tagName(s.d)} ${s.t.slice(11, 16)}${s.e ? '–' + s.e.slice(11, 16) : ''}</b>
-      ${esc(s.v != null ? S.data.venues[s.v].n : 'Spielort offen')}</li>`).join('')}</ul></section>`;
+  /* Je Auftritt zwei Griffe: festhalten ("da gehe ich hin") und herausnehmen
+     ("nicht heute"). Darunter, was man stattdessen gleichzeitig hoeren koennte. */
+  return `<section><h3>Auftritte</h3><ul class="termine">${l.map((s) => {
+    const sid = String(s.id);
+    const z = spielzeit(s, s.d);
+    const gleich = z ? auswahl(S.data, s.d, mine, S.bis, zeitOpt()).filter((x) => x.sh.a !== s.a && !x.raus
+      && Math.min(x.ende, z.ende) - Math.max(x.start, z.start) > 0).sort((x, y) => (x.wert || 9) - (y.wert || 9)).slice(0, 3) : [];
+    return `<li data-termin="${esc(sid)}"><b>${tagName(s.d)} ${s.t.slice(11, 16)}${s.e ? '–' + s.e.slice(11, 16) : ''}</b>
+      ${esc(s.v != null ? S.data.venues[s.v].n : 'Spielort offen')}
+      <span class="griffe">
+        <button type="button" data-fest="${esc(sid)}" aria-pressed="${mine.fest.has(sid)}">Festhalten</button>
+        <button type="button" data-raus="${esc(sid)}" aria-pressed="${mine.raus.has(sid)}">Nicht heute</button>
+      </span>
+      ${gleich.length ? `<span class="statt klein">Gleichzeitig: ${gleich.map((x) =>
+        `<button type="button" class="link" data-statt="${esc(x.sh.id)}" data-fuer="${esc(sid)}"
+          title="Stattdessen diesen festhalten">${esc(x.act.n)} ${notenText(x.note)}</button>`).join(' · ')}</span>` : ''}</li>`;
+  }).join('')}</ul></section>`;
 }
 
 function detail(id) {
@@ -765,6 +851,41 @@ document.addEventListener('click', (e) => {
     $('#hoer-platz').innerHTML = playerHtml(spotifyEmbed(actVon(S.dran).sp));
     return;
   }
+  // ---- Abend von Hand ----
+  const fe = t.closest('[data-fest]');
+  if (fe) {
+    const sid = fe.dataset.fest;
+    if (mine.fest.has(sid)) mine.fest.delete(sid); else { mine.fest.add(sid); mine.raus.delete(sid); }
+    merkeAbend(); griffeNeu(sid);
+    return;
+  }
+  const ra = t.closest('[data-raus]');
+  if (ra) {
+    const sid = ra.dataset.raus;
+    if (mine.raus.has(sid)) mine.raus.delete(sid); else { mine.raus.add(sid); mine.fest.delete(sid); }
+    merkeAbend(); griffeNeu(sid);
+    return;
+  }
+  const st = t.closest('[data-statt]');
+  if (st) {
+    // Zum gleichzeitigen Act wechseln: der wird festgehalten, dieser losgelassen.
+    mine.fest.add(st.dataset.statt); mine.raus.delete(st.dataset.statt); mine.fest.delete(st.dataset.fuer);
+    merkeAbend(); $('#detail').close();
+    toast(`${S.data.acts[showVon(st.dataset.statt).a].n} festgehalten.`);
+    return;
+  }
+  const ko = t.closest('[data-konflikt]');
+  if (ko) { const [x, y] = ko.dataset.konflikt.split('|'); wahlOeffnen(x, y); return; }
+  const ne = t.closest('[data-nehmen]');
+  if (ne) {
+    const [x, y] = $('#wahl').dataset.paar.split('|');
+    const w = ne.dataset.nehmen;
+    if (w === 'beide') { for (const s of [x, y]) { mine.fest.add(s); mine.raus.delete(s); } }
+    else { const anderer = w === x ? y : x; mine.fest.add(w); mine.raus.delete(w); mine.raus.add(anderer); mine.fest.delete(anderer); }
+    merkeAbend(); $('#wahl').close(); zeitZeichnen();
+    return;
+  }
+  if (t.closest('[data-teamleiste]')) { S.teamLeiste = !S.teamLeiste; zeitZeichnen(); return; }
   const auf = t.closest('[data-aufdecken]');
   if (auf) {
     aufgedeckt.add(+auf.dataset.aufdecken); store.set('aufgedeckt', [...aufgedeckt]);
@@ -830,6 +951,7 @@ $('#btn-karte').addEventListener('click', () => {
   zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
 });
 $('#start-wahl').addEventListener('change', (e) => store.set('start', e.target.value));
+$('#toleranz').addEventListener('change', (e) => store.set('toleranz', +e.target.value));
 
 let qZeit = null;
 $('#q').addEventListener('input', () => {
@@ -872,6 +994,7 @@ $('#btn-menu').addEventListener('click', () => {
   $('#bilanz').textContent = `${Object.keys(mine.rate).length} bewertet · ${mine.fav.size} Favoriten · ${Object.keys(mine.note).length} Notizen`;
   ansichtSetzen();
   $('#start-wahl').value = store.get('start', 'zuletzt');
+  $('#toleranz').value = String(toleranz());
   $('#menu').showModal();
 });
 $('#team-jetzt').addEventListener('click', () => { $('#menu').close(); abgleich(true); });
@@ -969,7 +1092,7 @@ async function abgleich(laut, schreiben = false) {
     const neu = await team.pull(suchen ? null : bekannte);
     if (suchen) { letzteSuche = Date.now(); bekannte = neu.map((o) => o.id); store.set('mitglieder', bekannte); }
     const vorher = JSON.stringify(andere);
-    andere = neu.map((o) => ({ id: o.id, name: o.name, rate: o.rate || {}, fav: o.fav || [] }));
+    andere = neu.map((o) => ({ id: o.id, name: o.name, rate: o.rate || {}, fav: o.fav || [], fest: o.fest || [] }));
     store.set('andere', andere);
     letzterAbgleich = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
     if (JSON.stringify(andere) !== vorher) zeichnen(); else $('#stand').textContent = $('#stand').textContent.replace(/( · Team.*)?$/, ` · Team-Abgleich an, ${letzterAbgleich}`);

@@ -66,6 +66,9 @@ const doc = meinDokument(mine, 'Ich');
 ok('Team-Dokument trägt die Felder des Datenvertrags',
    ['name', 'fav', 'seen', 'seenShow', 'rate', 'rateSeen', 'filters', 'at'].every((k) => k in doc)
    && doc.fav.join() === '3' && doc.rate[1] === 1.5 && !('note' in doc));
+ok('Team-Dokument: was festgehalten ist, geht mit; was herausgenommen ist, nicht',
+   meinDokument({ ...mine, fest: new Set(['77']), raus: new Set(['88']) }, 'Ich').fest.join() === '77'
+   && !JSON.stringify(meinDokument({ ...mine, fest: new Set(), raus: new Set(['88']) }, 'Ich')).includes('88'));
 
 ok('Vorjahr: kein Wiederkehrer -> kein Hinweis', hinweisVorjahr(data.acts[0], { rate: {} }) === null);
 const h = hinweisVorjahr(data.acts[2], { rate: { 77: 1.5 }, seen: [77], commit: { 77: { vvk: true, price: 30 } } });

@@ -481,3 +481,23 @@ body:not([data-sicht="liste"]) #ordnung { display: none !important; }
 .fehler { color: var(--r5); font-weight: 600; }
 button.link { padding: 0; border: 0; background: none; color: var(--akzent); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .schnitt { font-weight: 700; color: var(--akzent); }
+
+/* ---------- Abend von Hand ---------- */
+.zeit-act.fest { outline: 2px solid var(--akzent); outline-offset: -2px; background: var(--senke); }
+/* Herausgenommenes verschwindet nicht, es tritt zurueck - sonst weiss man nicht mehr, was man weggetan hat. */
+.zeit-act.raus { opacity: .42; border-style: dashed; }
+.zeit-act.konflikt { border-right: 3px dashed var(--r5); }
+.letzte { font-weight: 700; color: var(--r5); }
+.teamfest { font-weight: 700; color: var(--akzent); }
+.konflikte { align-items: center; flex-wrap: wrap; overflow: visible; }
+.chip.konflikt { border-color: var(--r5); border-style: dashed; min-height: 32px; font-size: .78rem; }
+.termine li { display: grid; gap: .25rem; padding: .35rem 0; border-top: 1px solid var(--linie); }
+.termine li:first-child { border-top: 0; }
+.griffe { display: flex; gap: .3rem; flex-wrap: wrap; }
+.termine .griffe button { width: auto; min-height: 36px; font-size: .82rem; font-weight: 600; }
+.termine .griffe button[aria-pressed="true"] { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-tinte); }
+.termine button.link { width: auto; min-height: 0; padding: 0; border: 0; background: none; }
+.wahl-paar { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.wahl-seite { display: flex; flex-direction: column; gap: .35rem; padding: .6rem; border: 1px solid var(--linie); border-radius: var(--rund); background: var(--senke); min-width: 0; }
+.wahl-seite h3 { margin: 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--tinte); overflow-wrap: anywhere; }
+.wahl-seite .gross { margin-top: auto; min-height: 44px; font-size: .9rem; }

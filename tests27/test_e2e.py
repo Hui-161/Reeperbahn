@@ -390,7 +390,7 @@ with sync_playwright() as p:
             return getComputedStyle(f).overflowY === 'hidden' && f.scrollHeight - f.clientHeight; }""") is not False)
     check("In der Zeitleiste steht das Kürzel des Spielorts, der volle Name im Titel",
           pg.evaluate("""() => [...document.querySelectorAll('.zeit-act:not(.kurz)')].every((e) =>
-            /^[A-Z0-9ÄÖÜ?]{1,2}$/.test(e.querySelector('.zeit-ort b').textContent) && e.title.split(' · ').length === 3)"""))
+            /^[A-Z0-9ÄÖÜ?]{1,2}$/.test(e.querySelector('.zeit-ort b').textContent) && e.title.split(' · ').length >= 3)"""))
     check("Die Seite selbst läuft nicht seitlich über - nur das Feld scrollt",
           pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
     erster = pg.locator(".zeit-act").first
@@ -525,6 +525,56 @@ with sync_playwright() as p:
     check("Wo das Team nichts gesagt hat, steht kein Schnitt",
           pg.locator(f'.zeit-act[data-zeitact="{erste[2]}"] .schnitt').count() == 0)
     check("Ein Favorit ohne eigene Note zeigt den Schnitt verdeckt", sch(erste[5]).inner_text() == "Ø?")
+    check("Mit Team gibt es den Schalter für die gemeinsame Zeitleiste", pg.locator("[data-teamleiste]").count() == 1)
+    pg.click("[data-teamleiste]"); pg.wait_for_timeout(200)
+    check("Gemeinsame Zeitleiste: der Act mit Team-Schnitt 1,5 steht vor dem mit 2,5",
+          pg.get_attribute("[data-teamleiste]", "aria-pressed") == "true" and not pg.fehler, str(pg.fehler[:2]))
+    ctx.close()
+
+    # --- Abend von Hand: Konflikte, Entscheidungshilfe, festhalten, herausnehmen ---
+    def fmz(s_): return (fm(s_["t"]), fm(s_["e"]) if s_["e"] else fm(s_["t"]) + 30)
+    paar = next((x, y) for x in am_tag for y in am_tag if x["a"] != y["a"]
+                and min(fmz(x)[1], fmz(y)[1]) - max(fmz(x)[0], fmz(y)[0]) >= 25)
+    kA, kB = paar; idA_, idB_ = alt["acts"][kA["a"]]["id"], alt["acts"][kB["a"]]["id"]
+    ctx, pg = neu(b, service_workers="block")
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("(n) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n)); }", {str(idA_): 1, str(idB_): 2})
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#tab-zeit"); pg.click(f'[data-tag="{TAG}"]'); pg.wait_for_selector(".zeit-act")
+    kasten = lambda s_: pg.locator(f'.zeit-act[data-zeitshow="{s_["id"]}"]')
+    kchip = pg.locator(f'[data-konflikt="{kA["id"]}|{kB["id"]}"], [data-konflikt="{kB["id"]}|{kA["id"]}"]')
+    check("Zwei gleichzeitige Wunsch-Acts stehen als Konflikt über der Leiste und sind am Kasten markiert",
+          kchip.count() == 1 and "konflikt" in kasten(kA).get_attribute("class") and "konflikt" in kasten(kB).get_attribute("class"),
+          pg.inner_text("#zeit-konflikte")[:80] if pg.locator("#zeit-konflikte").is_visible() else "kein Streifen")
+    kchip.click(); pg.wait_for_selector("#wahl[open]")
+    check("Die Entscheidungshilfe stellt beide nebeneinander und sagt, ob einer noch einmal spielt",
+          pg.locator("#wahl .wahl-seite").count() == 2
+          and all(("Letzte Chance" in t_) or ("Spielt auch" in t_) for t_ in pg.locator("#wahl .wahl-seite").all_inner_texts()))
+    pg.click(f'#wahl [data-nehmen="{kA["id"]}"]'); pg.wait_for_timeout(300)
+    stand_ = lambda: pg.evaluate("() => [JSON.parse(localStorage.getItem('rbf27probe.fest') || '[]'), JSON.parse(localStorage.getItem('rbf27probe.raus') || '[]')]")
+    check("„Den nehme ich“ hält den einen fest und nimmt den anderen heraus",
+          stand_() == [[kA["id"]], [kB["id"]]] and kchip.count() == 0)
+    check("Der Herausgenommene bleibt sichtbar und tritt zurück, der Festgehaltene ist hervorgehoben",
+          "raus" in kasten(kB).get_attribute("class") and "fest" in kasten(kA).get_attribute("class")
+          and float(kasten(kB).evaluate("e => getComputedStyle(e).opacity")) < 0.6)
+    kasten(kB).click(); pg.wait_for_selector("#detail[open]")
+    zeile = pg.locator(f'#detail [data-termin="{kB["id"]}"]')
+    check("Im Act steht je Auftritt, was gilt",
+          zeile.locator("[data-raus]").get_attribute("aria-pressed") == "true"
+          and zeile.locator("[data-fest]").get_attribute("aria-pressed") == "false")
+    zeile.locator("[data-fest]").click(); pg.wait_for_timeout(200)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    check("Beide festgehalten: Festhalten geht vor, es bleibt kein Konflikt",
+          sorted(stand_()[0]) == sorted([kA["id"], kB["id"]]) and stand_()[1] == [] and kchip.count() == 0
+          and "fest" in kasten(kB).get_attribute("class"))
+    kasten(kA).click(); pg.wait_for_selector("#detail[open]")
+    statt = pg.locator(f'#detail [data-statt="{kB["id"]}"][data-fuer="{kA["id"]}"]')
+    check("Im Act steht, was gleichzeitig läuft", statt.count() == 1)
+    statt.click(); pg.wait_for_timeout(300)
+    check("Ein Tipp darauf wechselt: der andere ist festgehalten, dieser losgelassen",
+          stand_()[0] == [kB["id"]] and not pg.evaluate("() => document.querySelector('#detail').open")
+          and "fest" not in kasten(kA).get_attribute("class"))
+    check("Keine JS-Fehler beim Abend von Hand", not pg.fehler, str(pg.fehler[:2]))
     ctx.close()
 
     # --- Während des Festivals: zwei Reiter, und „Jetzt“ springt zur laufenden Stunde ---

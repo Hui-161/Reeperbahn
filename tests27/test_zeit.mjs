@@ -1,7 +1,7 @@
 /* Prueft die Zeitleiste gegen das Programm 2026 - 578 echte Auftritte.
    node tests27/test_zeit.mjs */
 import fs from 'node:fs';
-import { festMinute, uhr, auswahl, leiste, jetzt, programm, spielzeit } from '../web/2027/js/zeit.js';
+import { festMinute, uhr, auswahl, leiste, jetzt, programm, spielzeit, konflikte, weitere, kollidiertMit } from '../web/2027/js/zeit.js';
 
 let fails = 0;
 const ok = (name, cond, extra = '') => {
@@ -62,6 +62,43 @@ ok('Jetzt: am Festivalabend um 21:15', JSON.stringify(jetzt(data.days, new Date(
 ok('Jetzt: um 00:30 des Folgetags läuft noch der Abend',
    JSON.stringify(jetzt(data.days, new Date(y, m - 1, d + 1, 0, 30))) === JSON.stringify({ tag: TAG, min: 1470 }));
 ok('Jetzt: außerhalb des Festivals nichts', jetzt(data.days, new Date(y, 0, 5, 20, 0)) === null);
+
+/* Abend von Hand: festhalten, herausnehmen, Konflikte */
+const wunschMine = { rate: {}, fav: new Set(), fest: new Set(), raus: new Set() };
+const amTagZ = data.shows.filter((s) => s.d === TAG && !s.tbd).map((s) => ({ s, z: spielzeit(s, TAG) }));
+// Zwei Auftritte verschiedener Acts, die sich deutlich ueberschneiden.
+let paarA = null, paarB = null;
+outer: for (const x of amTagZ) for (const y of amTagZ) {
+  if (x.s.a !== y.s.a && Math.min(x.z.ende, y.z.ende) - Math.max(x.z.start, y.z.start) >= 20) { paarA = x; paarB = y; break outer; }
+}
+const idA = data.acts[paarA.s.a].id, idB = data.acts[paarB.s.a].id;
+wunschMine.rate[idA] = 1; wunschMine.rate[idB] = 2;
+const kz = (m, tol = 0) => konflikte(leiste(data, TAG, m, 3).kaesten, tol)
+  .filter((c) => [c.a.act.id, c.b.act.id].includes(idA) && [c.a.act.id, c.b.act.id].includes(idB));
+ok('Zwei gleichzeitige Wunsch-Acts sind ein Konflikt', kz(wunschMine).length >= 1, `${kz(wunschMine)[0] && kz(wunschMine)[0].minuten} min`);
+ok('Mit genug Toleranz ist es keiner', kz(wunschMine, 600).length === 0);
+ok('Note 3 ist kein Wunsch: kein Konflikt', kz({ ...wunschMine, rate: { [idA]: 1, [idB]: 3 } }).length === 0);
+const sidA = String(paarA.s.id), sidB = String(paarB.s.id);
+ok('Einer festgehalten: entschieden, kein Konflikt', kz({ ...wunschMine, fest: new Set([sidA]) }).length === 0);
+ok('Beide festgehalten: Festhalten geht vor, kein Konflikt', kz({ ...wunschMine, fest: new Set([sidA, sidB]) }).length === 0);
+ok('Einer herausgenommen: kein Konflikt', kz({ ...wunschMine, raus: new Set([sidB]) }).length === 0);
+const LF = leiste(data, TAG, { ...wunschMine, fest: new Set([sidB]), raus: new Set([sidA]) }, 3);
+ok('Festgehaltenes steht ganz links, Herausgenommenes bleibt sichtbar und tritt zurück',
+   LF.kaesten.find((x) => String(x.sh.id) === sidB).spur === 0 && LF.kaesten.find((x) => String(x.sh.id) === sidA).raus === true);
+const fremd = data.acts.find((a) => !wunschMine.rate[a.id] && amTagZ.some((x) => data.acts[x.s.a] === a));
+const sidF = String(amTagZ.find((x) => data.acts[x.s.a] === fremd).s.id);
+ok('Ein festgehaltener Auftritt steht drin, auch ohne Note',
+   leiste(data, TAG, { ...wunschMine, fest: new Set([sidF]) }, 3).kaesten.some((x) => String(x.sh.id) === sidF && x.fest));
+ok('Gemeinsame Zeitleiste: der Wert kommt aus dem Team, die Auswahl folgt ihm',
+   leiste(data, TAG, wunschMine, 1, { wert: (act, note) => (act.id === idB ? 1 : note) }).kaesten.some((x) => x.act.id === idB)
+   && !leiste(data, TAG, wunschMine, 1).kaesten.some((x) => x.act.id === idB));
+const mehr = data.shows.find((s) => !s.tbd && data.shows.filter((x) => x.a === s.a && !x.tbd).length === 2);
+ok('Weitere Termine: der andere Auftritt desselben Acts, nicht dieser selbst',
+   weitere(data, mehr).length === 1 && weitere(data, mehr)[0].a === mehr.a && weitere(data, mehr)[0].id !== mehr.id);
+ok('Ein Act mit nur einem Termin hat keinen weiteren - letzte Chance',
+   weitere(data, data.shows.find((s) => !s.tbd && data.shows.filter((x) => x.a === s.a && !x.tbd).length === 1)).length === 0);
+ok('Kollidiert mit: der andere Wunsch-Act zur selben Zeit',
+   kollidiertMit(data, paarA.s, wunschMine).some((x) => x.act.id === idB) && !kollidiertMit(data, paarA.s, wunschMine).some((x) => x.act.id === idA));
 
 /* Programmliste */
 const alleIds = new Set(data.acts.map((a) => a.id));
