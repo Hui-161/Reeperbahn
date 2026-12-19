@@ -99,8 +99,27 @@
     <h3>Team</h3>
     <p class="klein" id="team-lage"></p>
     <div class="knoepfe">
+      <button type="button" id="team-neu" hidden>Team einrichten</button>
+      <button type="button" id="team-bei" hidden>Einem Team beitreten</button>
       <button type="button" id="team-jetzt" hidden>Jetzt abgleichen</button>
+      <button type="button" id="team-link" hidden>Beitrittslink zeigen</button>
       <button type="button" id="team-raus" hidden>Team verlassen</button>
+    </div>
+    <!-- Ein Formular statt dreier Rueckfragen hintereinander: man sieht alles auf einmal. -->
+    <form id="team-form" class="formular" hidden>
+      <label id="tf-link-zeile">Beitrittslink oder Team-Kennung
+        <input id="tf-link" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>Dein Name im Team
+        <input id="tf-name" type="text" maxlength="20" autocomplete="off" value="Ich"></label>
+      <label>Passphrase des Teams
+        <input id="tf-pass" type="text" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+      <p class="klein">Alle im Team brauchen genau dieselbe Passphrase, mindestens 12 Zeichen, gern ein Satz. Sie verschlüsselt, was ihr austauscht, und verlässt dieses Gerät nicht.</p>
+      <p class="klein fehler" id="tf-fehler" role="alert" hidden></p>
+      <div class="knoepfe"><button type="submit" id="tf-los">Los</button><button type="button" id="tf-zu">Abbrechen</button></div>
+    </form>
+    <div id="team-teilen" hidden>
+      <input id="team-link-feld" type="text" readonly aria-label="Beitrittslink">
+      <p class="klein">Die Passphrase nicht über denselben Kanal schicken, sonst hat ein Mitlesender beides.</p>
     </div>
   </section>
   <section>

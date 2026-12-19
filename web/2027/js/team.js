@@ -10,6 +10,9 @@ const b64 = {
   dec: (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0)),
 };
 
+const zufall = (bytes) => b64.enc(crypto.getRandomValues(new Uint8Array(bytes)))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 async function schluessel(teamId, pass) {
   const te = new TextEncoder();
   const base = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveBits']);
@@ -43,6 +46,15 @@ export function teamClient(store) {
   return {
     get config() { return conf(); },
     verlassen() { store.set('team', null); keys = null; },
+    /* Neues Team: die Kennung entsteht hier, der Server erfaehrt sie beim ersten Schreiben. */
+    einrichten(name, pass) {
+      store.set('team', { teamId: zufall(16), memberId: zufall(9), name, pass });
+      keys = null;
+    },
+    beitreten(teamId, name, pass) {
+      store.set('team', { teamId, memberId: zufall(9), name, pass });
+      keys = null;
+    },
     /* Nur nach eigenen Aenderungen: der Freibetrag sind 1.000 Schreibzugriffe am Tag. */
     async push(doc) {
       const { id, c, key, token } = await bereit();

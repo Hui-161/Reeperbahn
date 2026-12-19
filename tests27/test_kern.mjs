@@ -58,6 +58,10 @@ ok('Team: mit eigener Note sichtbar, Schnitt aus 2, 3 und 1,5 = 2,2',
 ok('Team: nur Favorit, keine Note -> kein Schnitt',
    teamZuAct(2, [{ name: 'L', rate: {}, fav: [2] }], 1).schnitt === null);
 
+const auf = teamZuAct(2, andere, undefined, true);
+ok('Team: aufgedeckt zeigt die Noten auch ohne eigene, der Schnitt ist dann ohne mich',
+   !auf.verdeckt && auf.noten[0].note === 1 && auf.schnitt === 1 && auf.mitMir === false && t.mitMir === true);
+
 const doc = meinDokument(mine, 'Ich');
 ok('Team-Dokument trägt die Felder des Datenvertrags',
    ['name', 'fav', 'seen', 'seenShow', 'rate', 'rateSeen', 'filters', 'at'].every((k) => k in doc)

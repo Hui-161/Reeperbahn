@@ -469,3 +469,15 @@ body[data-sicht="hoeren"] #filterbox, body[data-sicht="zeit"] #filterbox, body[d
 body:not([data-sicht="liste"]) #ordnung { display: none !important; }
 .zeile { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .9rem; margin-bottom: .5rem; }
 .zeile select { min-height: var(--tipp); padding: 0 .5rem; background: var(--senke); border: 1px solid var(--linie); border-radius: var(--rund); font: inherit; color: inherit; }
+
+/* ---------- Team-Formular ---------- */
+.formular { display: flex; flex-direction: column; gap: .55rem; margin-top: .6rem; }
+.formular label { display: grid; gap: .2rem; font-size: .82rem; color: var(--tinte-weich); }
+.formular input, #team-link-feld {
+  width: 100%; min-height: var(--tipp); padding: 0 .6rem; background: var(--senke); border: 1px solid var(--linie);
+  border-radius: var(--rund); font-size: 1rem;
+}
+#team-teilen { margin-top: .6rem; display: grid; gap: .3rem; }
+.fehler { color: var(--r5); font-weight: 600; }
+button.link { padding: 0; border: 0; background: none; color: var(--akzent); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.schnitt { font-weight: 700; color: var(--akzent); }

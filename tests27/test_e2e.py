@@ -491,6 +491,39 @@ with sync_playwright() as p:
     check("Keine JS-Fehler, keine CSP-Verletzung in der Zeitleiste", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
     ctx.close()
 
+    # --- Team einrichten ---
+    ctx, pg = neu(b)
+    start(pg)
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]")
+    check("Ohne Team bietet das Menü Einrichten und Beitreten an",
+          pg.locator("#team-neu").is_visible() and pg.locator("#team-bei").is_visible() and pg.locator("#team-link").is_hidden())
+    pg.click("#team-neu"); pg.fill("#tf-name", "Lars-Test"); pg.fill("#tf-pass", "eine neue lange passphrase"); pg.click("#tf-los")
+    pg.wait_for_timeout(1500)
+    neu_team = pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.team'))")
+    check("Einrichten legt Team- und Mitgliedskennung an und schreibt gleich das erste Dokument",
+          re.fullmatch(r"[A-Za-z0-9_-]{22}", neu_team["teamId"]) is not None and neu_team["name"] == "Lars-Test"
+          and any(f'/api/team/{neu_team["teamId"]}-27/{neu_team["memberId"]}' in u for u in pg.puts), str(pg.puts[:1]))
+    check("Keine JS-Fehler beim Einrichten", not pg.fehler, str(pg.fehler[:2]))
+    ctx.close()
+
+    # --- Team-Schnitt in der Zeitleiste (Probe, mit gemerkten Team-Dokumenten) ---
+    ctx, pg = neu(b, service_workers="block")
+    pg.goto(BASE + "/", wait_until="load")
+    erste = list(noten)[:6]
+    pg.evaluate("""([n, team]) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n));
+      localStorage.setItem('rbf27probe.andere', JSON.stringify(team)); }""",
+      [{i: 2 for i in erste[:4]}, [{"id": "x", "name": "Linda", "rate": {erste[0]: 1, erste[1]: 3, erste[5]: 1}, "fav": []}]])
+    pg.evaluate(f"() => localStorage.setItem('rbf26.fav', JSON.stringify([{erste[5]}]))")
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#tab-zeit"); pg.click(f'[data-tag="{TAG}"]'); pg.wait_for_selector(".zeit-act")
+    sch = lambda i: pg.locator(f'.zeit-act[data-zeitact="{i}"] .schnitt').first
+    check("Am Kasten steht der Schnitt aus eigener und Team-Note",
+          sch(erste[0]).inner_text() == "Ø1,5" and sch(erste[1]).inner_text() == "Ø2,5", sch(erste[0]).inner_text())
+    check("Wo das Team nichts gesagt hat, steht kein Schnitt",
+          pg.locator(f'.zeit-act[data-zeitact="{erste[2]}"] .schnitt').count() == 0)
+    check("Ein Favorit ohne eigene Note zeigt den Schnitt verdeckt", sch(erste[5]).inner_text() == "Ø?")
+    ctx.close()
+
     # --- Während des Festivals: zwei Reiter, und „Jetzt“ springt zur laufenden Stunde ---
     import datetime as _dt
     ctx, pg = neu(b, service_workers="block")
@@ -519,14 +552,34 @@ with sync_playwright() as p:
     # --- Team: aus 2026 übernommen, eigenes Dokument je Jahr, fremde Noten verdeckt ---
     ctx1, g1 = neu(b)
     ctx2, g2 = neu(b)
-    for g, member in ((g1, "geraetEins"), (g2, "geraetZwei")):
-        g.goto(BASE + "/", wait_until="load")
-        g.evaluate("""([t, m]) => { localStorage.clear();
-          localStorage.setItem('rbf26.team', JSON.stringify({ ...t, memberId: m, name: m })); }""", [TEAM, member])
-        offen(g)
+    # Gerät eins bringt das Team aus 2026 mit, Gerät zwei tritt über den Beitrittslink bei.
+    g1.goto(BASE + "/", wait_until="load")
+    g1.evaluate("""([t, m]) => { localStorage.clear();
+      localStorage.setItem('rbf26.team', JSON.stringify({ ...t, memberId: m, name: m })); }""", [TEAM, "geraetEins"])
+    offen(g1)
     check("Das Team aus 2026 ist übernommen, mit derselben Kennung",
           g1.evaluate("() => JSON.parse(localStorage.getItem('rbf27.team'))")["teamId"] == TEAM["teamId"]
           and "übernommen" in g1.inner_text("#toast"))
+    g1.click("#btn-menu"); g1.wait_for_selector("#menu[open]"); g1.click("#team-link"); g1.wait_for_timeout(200)
+    link = g1.input_value("#team-link-feld")
+    check("Der Beitrittslink trägt die Team-Kennung, aber keine Passphrase",
+          link.endswith("#team=" + TEAM["teamId"]) and TEAM["pass"] not in link, link)
+    g1.keyboard.press("Escape")
+    g2.goto(BASE + "/", wait_until="load"); g2.evaluate("() => localStorage.clear()")
+    g2.goto(link, wait_until="load"); g2.wait_for_selector("#team-form:not([hidden])")
+    check("Der Link öffnet das Beitrittsformular mit der Kennung, tritt aber nicht von selbst bei",
+          g2.input_value("#tf-link") == TEAM["teamId"] and g2.evaluate("() => localStorage.getItem('rbf27.team')") in (None, "null")
+          and "#team" not in g2.url)
+    g2.fill("#tf-name", "geraetZwei"); g2.fill("#tf-pass", "zu kurz"); g2.click("#tf-los")
+    check("Eine zu kurze Passphrase wird abgelehnt und erklärt",
+          g2.locator("#tf-fehler").is_visible() and "12 Zeichen" in g2.inner_text("#tf-fehler")
+          and g2.evaluate("() => localStorage.getItem('rbf27.team')") in (None, "null"))
+    g2.fill("#tf-pass", TEAM["pass"]); g2.click("#tf-los"); g2.wait_for_timeout(600)
+    z2 = g2.evaluate("() => JSON.parse(localStorage.getItem('rbf27.team'))")
+    check("Mit der richtigen Passphrase ist Gerät zwei im selben Team, mit eigener Mitgliedskennung",
+          z2["teamId"] == TEAM["teamId"] and z2["name"] == "geraetZwei" and len(z2["memberId"]) >= 8
+          and g2.input_value("#tf-pass") == "")
+    zur_liste(g2)
     g1.wait_for_timeout(1500)
     check("Geschrieben wird unter der Team-Kennung mit Jahresendung",
           bool(g1.puts) and all(f'/api/team/{TEAM["teamId"]}-27/geraetEins' in u for u in g1.puts), str(g1.puts[:2]))
@@ -542,6 +595,11 @@ with sync_playwright() as p:
           k1.locator(".verdeckt").count() == 1 and k1.locator(".note-4").count() == 0)
     g1.locator(f'.act[data-id="{A["id"]}"] .act-text').click(); g1.wait_for_selector("#detail[open]")
     check("Auch das Detail verrät sie vorher nicht", "sobald du selbst bewertet hast" in g1.inner_text("#detail .d-team"))
+    g1.click("#detail [data-aufdecken]"); g1.wait_for_timeout(200)
+    check("„Trotzdem zeigen“ deckt die Team-Note auf, ohne eigene Note und ohne „mit dir“",
+          "geraetZwei" in g1.inner_text("#detail .d-team") and "mit dir" not in g1.inner_text("#detail .d-team")
+          and g1.evaluate("() => JSON.parse(localStorage.getItem('rbf27.aufgedeckt'))") == [A["id"]]
+          and g1.evaluate("() => localStorage.getItem('rbf27.rate')") in (None, "{}"), g1.inner_text("#detail .d-team"))
     g1.click('#detail [data-r="2"]'); g1.wait_for_timeout(200)
     check("Mit eigener Note steht sie da, samt Schnitt",
           "geraetZwei" in g1.inner_text("#detail .d-team") and "Schnitt mit dir 3" in g1.inner_text("#detail .d-team"),

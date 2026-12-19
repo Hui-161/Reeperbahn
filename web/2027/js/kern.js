@@ -70,7 +70,7 @@ export function zaehlen(data, mine) {
 
 /* Was das Team zu einem Act sagt. Verdeckt, solange man selbst nicht
    bewertet hat - sonst bewertet man die Meinung der anderen mit. */
-export function teamZuAct(actId, andere, eigeneNote) {
+export function teamZuAct(actId, andere, eigeneNote, aufgedeckt = false) {
   const noten = [];
   let favs = 0;
   for (const o of andere || []) {
@@ -79,11 +79,12 @@ export function teamZuAct(actId, andere, eigeneNote) {
     if ((o.fav || []).includes(actId)) favs += 1;
   }
   if (!noten.length && !favs) return null;
-  if (!eigeneNote) return { verdeckt: true };
-  const alle = noten.map((n) => n.note).concat(+eigeneNote);
+  // Aufdecken ist ein bewusster Tipp: dann sieht man die Noten auch ohne eigene.
+  if (!eigeneNote && !aufgedeckt) return { verdeckt: true };
+  const alle = noten.map((n) => n.note).concat(eigeneNote ? [+eigeneNote] : []);
   const schnitt = noten.length
     ? Math.round(alle.reduce((s, n) => s + n, 0) / alle.length * 10) / 10 : null;
-  return { verdeckt: false, noten, favs, schnitt };
+  return { verdeckt: false, noten, favs, schnitt, mitMir: !!eigeneNote };
 }
 
 /* Das eigene Team-Dokument. Feldnamen nach DATENVERTRAG.md - die Uhr liest

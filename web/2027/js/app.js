@@ -23,6 +23,7 @@ const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fav: new Set(store.get('fav', [])), note: store.get('note', {}) };
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
 const alt = vorjahr();
+const aufgedeckt = new Set(store.get('aufgedeckt', []));
 const team = teamClient(store);
 const uebernommen = teamUebernehmen();
 
@@ -69,7 +70,7 @@ const marke = (r, fremd = '') => (eimer(r)
       fremd ? ` title="${esc(fremd)}"` : ' title="Meine Note"'}>${notenText(r)}</span>` : '');
 
 function teamMarken(a) {
-  const t = teamZuAct(a.id, andere, mine.rate[a.id]);
+  const t = teamZuAct(a.id, andere, mine.rate[a.id], aufgedeckt.has(a.id));
   if (!t) return '';
   if (t.verdeckt) {
     return '<span class="note fremd verdeckt" title="Das Team hat schon bewertet — sichtbar, sobald du selbst bewertest">?</span>';
@@ -281,11 +282,14 @@ function actNeu(id) {
 }
 
 function teamText(a) {
-  const t = teamZuAct(a.id, andere, mine.rate[a.id]);
+  const t = teamZuAct(a.id, andere, mine.rate[a.id], aufgedeckt.has(a.id));
   if (!t) return 'Vom Team hat noch niemand bewertet.';
-  if (t.verdeckt) return 'Das Team hat schon bewertet. Die Noten siehst du, sobald du selbst bewertet hast.';
+  if (t.verdeckt) {
+    return `Das Team hat schon bewertet. Die Noten siehst du, sobald du selbst bewertet hast.
+      <button type="button" class="link" data-aufdecken="${a.id}">Trotzdem zeigen</button>`;
+  }
   return t.noten.map((n) => `${esc(n.name)} ${marke(n.note, n.name)}`).join(' · ')
-    + (t.schnitt ? ` · Schnitt mit dir ${notenText(t.schnitt)}` : '')
+    + (t.schnitt ? ` · Schnitt ${t.mitMir ? 'mit dir ' : ''}${notenText(t.schnitt)}` : '')
     + (t.favs ? ` · ${t.favs}× Favorit` : '');
 }
 
@@ -381,6 +385,14 @@ let kuerzel_ = null;
 const kuerzel = () => (kuerzel_ || (kuerzel_ = ortsKuerzel(S.data.venues)));
 const tagName = (iso) => `${WD[new Date(iso + 'T12:00:00').getDay()]} ${iso.slice(8)}.${iso.slice(5, 7)}.`;
 
+/* Der Schnitt des Teams am Kasten. Verdeckt als "Ø?", solange man selbst nicht bewertet hat. */
+function schnittText(a, note) {
+  const t = teamZuAct(a.id, andere, note, aufgedeckt.has(a.id));
+  if (!t) return '';
+  if (t.verdeckt) return ' · <span class="schnitt" title="Das Team hat bewertet — sichtbar nach deiner Note">Ø?</span>';
+  return t.schnitt ? ` · <span class="schnitt" title="Schnitt im Team">Ø${notenText(t.schnitt)}</span>` : '';
+}
+
 function zeitZeichnen() {
   const tage = S.data.days;
   const nun = jetzt(tage);
@@ -430,7 +442,7 @@ function zeitZeichnen() {
     // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
     // Nichts liegt uebereinander: die Note steht in der Zeile neben dem Namen und nimmt ihm lieber Breite.
     b.innerHTML = `<span class="zeit-kopfzeile"><span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}</span>
-      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b></span>`;
+      <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b>${schnittText(k.act, k.note)}</span>`;
     flaeche.append(b);
   }
   if (nun && nun.tag === S.tag && nun.min >= L.t0 && nun.min <= L.t1) {
@@ -753,6 +765,12 @@ document.addEventListener('click', (e) => {
     $('#hoer-platz').innerHTML = playerHtml(spotifyEmbed(actVon(S.dran).sp));
     return;
   }
+  const auf = t.closest('[data-aufdecken]');
+  if (auf) {
+    aufgedeckt.add(+auf.dataset.aufdecken); store.set('aufgedeckt', [...aufgedeckt]);
+    actNeu(+auf.dataset.aufdecken);
+    return;
+  }
   const za = t.closest('[data-zeitact]');
   if (za) { detail(za.dataset.zeitact); return; }
   const tg = t.closest('[data-tag]');
@@ -847,8 +865,10 @@ $('#btn-menu').addEventListener('click', () => {
   $('#team-lage').textContent = c
     ? `Im Team als „${c.name || 'ohne Namen'}“${andere.length ? ', mit ' + andere.map((o) => o.name || 'Team').join(', ') : ''}. `
       + (letzterAbgleich ? `Zuletzt abgeglichen ${letzterAbgleich}.` : 'Noch nicht abgeglichen.')
-    : 'Kein Team. Einrichten und Beitreten folgen in einer späteren Ausbaustufe; ein Team aus 2026 wird beim ersten Start übernommen.';
-  $('#team-jetzt').hidden = $('#team-raus').hidden = !c;
+    : 'Kein Team. Mit einem Team seht ihr gegenseitig eure Noten und Favoriten, Ende zu Ende verschlüsselt.';
+  $('#team-jetzt').hidden = $('#team-raus').hidden = $('#team-link').hidden = !c;
+  $('#team-neu').hidden = $('#team-bei').hidden = !!c;
+  $('#team-form').hidden = true; $('#team-teilen').hidden = true;
   $('#bilanz').textContent = `${Object.keys(mine.rate).length} bewertet · ${mine.fav.size} Favoriten · ${Object.keys(mine.note).length} Notizen`;
   ansichtSetzen();
   $('#start-wahl').value = store.get('start', 'zuletzt');
@@ -859,6 +879,43 @@ $('#team-raus').addEventListener('click', () => {
   if (!confirm('Team verlassen? Deine Bewertungen bleiben auf diesem Gerät.')) return;
   team.verlassen(); andere = []; store.set('andere', []);
   $('#menu').close(); zeichnen();
+});
+
+/* Team einrichten, beitreten, Link zeigen. */
+let teamArt = 'neu';
+function teamFormular(art, kennung = '') {
+  teamArt = art;
+  $('#tf-link-zeile').hidden = art === 'neu';
+  $('#tf-link').value = kennung;
+  $('#tf-fehler').hidden = true;
+  $('#team-form').hidden = false;
+  (art === 'bei' && !kennung ? $('#tf-link') : $('#tf-name')).focus();
+}
+$('#team-neu').addEventListener('click', () => teamFormular('neu'));
+$('#team-bei').addEventListener('click', () => teamFormular('bei'));
+$('#tf-zu').addEventListener('click', () => { $('#team-form').hidden = true; });
+$('#team-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const fehler = (text) => { $('#tf-fehler').textContent = text; $('#tf-fehler').hidden = false; };
+  const name = $('#tf-name').value.trim(), pass = $('#tf-pass').value.trim();
+  const kennung = ($('#tf-link').value.trim().match(/[A-Za-z0-9_-]{16,37}$/) || [])[0];
+  if (teamArt === 'bei' && !kennung) return fehler('Darin steckt keine Team-Kennung. Füge den ganzen Beitrittslink ein.');
+  if (!name) return fehler('Gib einen Namen an, unter dem dich die anderen sehen.');
+  if (pass.length < 12) return fehler('Die Passphrase ist zu kurz. Sie braucht mindestens 12 Zeichen.');
+  if (teamArt === 'neu') team.einrichten(name, pass); else team.beitreten(kennung, name, pass);
+  $('#tf-pass').value = '';
+  bekannte = []; store.set('mitglieder', []); letzteSuche = 0;
+  $('#menu').close();
+  zeichnen();
+  toast(teamArt === 'neu' ? 'Team eingerichtet. Den Beitrittslink findest du im Menü.' : 'Beigetreten. Der erste Abgleich läuft.', 4500);
+  abgleich(false, true);
+});
+$('#team-link').addEventListener('click', async () => {
+  const link = `${location.origin}${location.pathname}#team=${team.config.teamId}`;
+  $('#team-link-feld').value = link;
+  $('#team-teilen').hidden = false;
+  $('#team-link-feld').select();
+  try { await navigator.clipboard.writeText(link); toast('Link kopiert.'); } catch (e) { /* dann von Hand aus dem Feld */ }
 });
 
 $('#sichern').addEventListener('click', () => {
@@ -956,6 +1013,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) abgl
 setInterval(() => { if (!document.hidden) abgleich(false); }, 90000);
 
 laden().then(() => {
+  const link = location.hash.match(/team=([A-Za-z0-9_-]{16,37})/);
+  if (link) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!team.config) { $('#btn-menu').click(); teamFormular('bei', link[1]); }
+    else if (team.config.teamId !== link[1]) toast('Du bist schon in einem anderen Team. Verlasse es zuerst im Menü.', 5000);
+  }
   if (uebernommen) toast('Dein Team aus 2026 ist übernommen. Die Bewertungen 2027 beginnen leer.', 5000);
   // Beim ersten Start mit Team einmal schreiben, damit die anderen dieses Geraet finden.
   abgleich(false, uebernommen);
