@@ -532,3 +532,26 @@ button.link { padding: 0; border: 0; background: none; color: var(--akzent); fon
 .hoer-wahl .chip { min-height: 34px; font-size: .8rem; }
 .hoer-grund { margin: .15rem 0 0; font-size: .82rem; font-weight: 600; color: var(--akzent); }
 body[data-sicht="hoeren"] .hoer-wahl { display: flex; }
+
+/* ---------- Runder statt kastig (Wunsch von Lars) ----------
+   Kopfleiste und Reiter sind abgerundet wie die Karten. Die Kopfleiste bleibt
+   oben buendig, damit die Statusleiste des Telefons nahtlos anschliesst; die
+   Reiter schweben als abgerundete Leiste ueber dem unteren Rand. */
+.top { border-radius: 0 0 22px 22px; border: 0; box-shadow: 0 2px 10px rgb(40 20 110 / .18); }
+.tabs {
+  left: .6rem; right: .6rem; bottom: calc(.5rem + env(safe-area-inset-bottom)); padding: .25rem; gap: .2rem;
+  border-radius: 20px; border: 0; box-shadow: 0 4px 16px rgb(40 20 110 / .28);
+}
+.tabs button { min-height: 2.9rem; border-top: 0; border-radius: 15px; }
+.tabs button[aria-pressed="true"] { border-top: 0; background: rgb(255 255 255 / .2); }
+body { padding-bottom: calc(env(safe-area-inset-bottom) + 4.6rem); }
+.player, .ort-blatt { bottom: calc(4.3rem + env(safe-area-inset-bottom)); left: .6rem; right: .6rem; border-radius: 18px; border: 1px solid var(--linie); }
+body.hat-player { padding-bottom: calc(env(safe-area-inset-bottom) + 14.5rem); }
+.toast { bottom: calc(5rem + env(safe-area-inset-bottom)); border-radius: 16px; }
+body.hat-player .toast { bottom: calc(15rem + env(safe-area-inset-bottom)); }
+.act, .hinweis, .zeit-act, .blatt, .karte-feld { border-radius: 16px; }
+.zeit-act { border-radius: 10px; }
+.blatt { border-radius: 22px 22px 0 0; }
+@media (min-width: 40rem) { .blatt { border-radius: 22px; } }
+#q, .formular input, textarea, .knoepfe button, .knoepfe a, .links a, .zeile select, .noten button, .gross { border-radius: 14px; }
+.act-bild { border-radius: 12px; }
