@@ -140,3 +140,11 @@ ersten widerspricht, gilt diese.
 - **E — Durchhören:** nach Genre, Vielversprechende zuerst (abschaltbar), Text gleich sichtbar,
   Zurückgestellte nur über „Später“.
 - **Neu, vorgezogen:** der Fehler beim Scrollen der Zeitleiste.
+
+## Nachträge vom 2026-12-19
+
+- **Rückfragen geklärt:** Die verschwindende Notenskala ist ein Wunsch. Filter: Note, Genre, Favoriten,
+  Gesehen und „Beide“, jeder umkehrbar. Die Zeitleiste hakte beim Hoch- und Runterscrollen.
+- **Programmliste:** Wer mehrfach spielt, zeigt gleich die Tage, etwa „2× Fr Sa“.
+- **Mehr Lila** in der ganzen App.
+- **Nichts liegt übereinander.** Marken stehen neben oder unter dem Wert, notfalls in der nächsten Zeile.

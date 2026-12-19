@@ -403,3 +403,53 @@ body.hat-player .toast { bottom: calc(14rem + env(safe-area-inset-bottom)); }
 .zeit-feld { overflow-y: hidden; overscroll-behavior-x: contain; }
 .zeit-flaeche { margin-bottom: 1rem; }
 .mal { display: inline-block; white-space: nowrap; }
+
+/* ---------- Mehr Lila (Wunsch von Lars) ----------
+   Kopfleiste und Reiter sind jetzt lila statt blass, der Grund und die
+   Flaechen sind kraeftiger getoent. --auf-top ist die Schrift auf dem
+   lila Band. Nachgerechnet: Weiss auf #5730ce 7,7; auf #4a2fb8 (dunkel) 8,6.
+   Die Note 1 bleibt als Magenta (#c026d3) vom Lila der App unterscheidbar. */
+:root {
+  --bg: #ebe4fb; --bg-top: #5730ce; --senke: #e2d8f9; --linie: #c2b3ee;
+  --auf-top: #ffffff; --auf-top-weich: #e3d9ff;
+  --d-bg: #130f26; --d-bg-top: #4a2fb8; --d-flaeche: #1e1938; --d-senke: #19142f; --d-linie: #38307a;
+}
+.top, .tabs { border-color: transparent; }
+h1 { color: var(--auf-top); }
+h1 span { color: var(--auf-top-weich); }
+.top .icon-btn { color: var(--auf-top); }
+#q { border-color: transparent; }
+/* Auf dem lila Band: Chips durchscheinend, der gewaehlte weiss. */
+.top .chip { background: rgb(255 255 255 / .16); border-color: transparent; color: var(--auf-top); }
+.top .chip[aria-pressed="true"] { background: #ffffff; border-color: #ffffff; color: #4a2fb8; }
+.tabs button { color: var(--auf-top-weich); }
+.tabs button[aria-pressed="true"] { color: var(--auf-top); border-top-color: var(--auf-top); background: rgb(255 255 255 / .12); }
+.tabs b { background: rgb(255 255 255 / .2); color: var(--auf-top); }
+.act, .punkt-karte { border-color: var(--linie); }
+.stunde { color: var(--akzent); }
+.hoer-stand { color: var(--akzent); font-weight: 600; }
+.blatt h3, .ort-blatt h3 { color: var(--akzent); }
+.rund { border-color: var(--akzent); color: var(--akzent); }
+.rund.herz { color: var(--tinte-blass); }
+
+/* ---------- Nichts liegt uebereinander (Wunsch von Lars) ----------
+   Marken stehen neben oder unter dem Wert, nie darauf. */
+.zeit-kopfzeile { display: flex; align-items: center; gap: .2rem; max-width: 100%; min-width: 0; }
+.zeit-kopfzeile .zeit-name { flex: 1 1 auto; min-width: 0; }
+.zeit-act .note, .zeit-act.kurz .note { position: static; transform: none; flex: none; margin: 0; }
+.zeit-act:not(.kurz) .zeit-name, .zeit-act.kurz .zeit-name { padding-right: 0; }
+.zeit-act { align-items: stretch; }
+/* Karte: eine Pille "MO 1,5" statt eines Punkts mit aufgesetzter Zahl. */
+.ort-halter { display: grid; place-items: center; }
+.ort, .ort.buendel {
+  position: static; width: auto; height: 24px; min-width: 24px; padding: 0 .4rem; display: inline-flex; align-items: center; gap: .25rem;
+  border-radius: 999px; font-size: .68rem; white-space: nowrap;
+}
+.ort small, .ort.buendel small {
+  position: static; min-width: 0; height: auto; padding: 0; display: inline; border-radius: 0;
+  background: none; color: inherit; font-size: .68rem; font-weight: 700;
+}
+.ort.buendel small::before { content: "×"; font-weight: 400; }
+.ort.buendel { font-size: .74rem; }
+.ort-leer, .ort.buendel.ort-leer { width: 14px; min-width: 14px; height: 14px; padding: 0; margin: 0; }
+.ort.buendel.ort-leer { width: auto; height: 20px; padding: 0 .35rem; }

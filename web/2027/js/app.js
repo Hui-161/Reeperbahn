@@ -371,7 +371,8 @@ function zeitZeichnen() {
     const ort = k.sh.v != null ? S.data.venues[k.sh.v].n : 'Spielort offen';
     b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`;
     // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
-    b.innerHTML = `<span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}
+    // Nichts liegt uebereinander: die Note steht in der Zeile neben dem Namen und nimmt ihm lieber Breite.
+    b.innerHTML = `<span class="zeit-kopfzeile"><span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}</span>
       <span class="zeit-ort">${uhr(k.start)}${k.fav ? ' ♥' : ''} · <b>${esc(k.sh.v != null ? kuerzel()[k.sh.v] || '' : '?')}</b></span>`;
     flaeche.append(b);
   }
@@ -451,14 +452,14 @@ async function karteZeichnen() {
     /* Im Kiez liegen die Spielorte dicht beieinander und ueberdeckten sich.
        Nahe Punkte werden deshalb gebuendelt: das Buendel traegt die beste
        Note seiner Spielorte und daneben ihre Zahl. Ein Tipp zoomt hinein. */
-    gruppe = window.L.markerClusterGroup({ maxClusterRadius: 24,      // knapp unter der Punktbreite: gebuendelt wird nur, was sich sonst ueberdeckte showCoverageOnHover: false,
+    gruppe = window.L.markerClusterGroup({ maxClusterRadius: 30,      // gut eine halbe Pillenbreite: gebuendelt wird nur, was sich sonst ueberdeckte showCoverageOnHover: false,
       iconCreateFunction(c) {
         const kinder = c.getAllChildMarkers();
         const noten = kinder.map((m) => m.options.lage.beste).filter(Boolean);
         const beste = noten.length ? Math.min(...noten) : 0;
         const zustand = beste ? 'r' + eimer(beste)
           : (kinder.some((m) => m.options.lage.zustand === 'offen') ? 'offen' : 'leer');
-        return window.L.divIcon({ className: '', iconSize: [36, 36],
+        return window.L.divIcon({ className: 'ort-halter', iconSize: [56, 26],
           html: `<span class="ort buendel ort-${zustand}${beste ? ' n-' + stufe(beste) : ''}" data-orte="${kinder.map((m) => m.options.ort).join(',')}">${
             beste ? notenText(beste) : (zustand === 'offen' ? '·' : '')}<small>${kinder.length}</small></span>` });
       } });
@@ -477,7 +478,7 @@ async function karteZeichnen() {
     const o = L.get(i) || { zustand: 'leer', beste: 0 };
     m.options.lage = o;
     // Die Zahl steht im Punkt: Farbe allein ist fuer Farbfehlsichtige keine Information.
-    m.setIcon(window.L.divIcon({ className: '', iconSize: [28, 28],
+    m.setIcon(window.L.divIcon({ className: 'ort-halter', iconSize: [56, 26],
       html: `<span class="ort ort-${o.zustand}${o.beste ? ' n-' + stufe(o.beste) : ''}" data-ort="${i}">${
         o.zustand === 'leer' ? '' : esc(kuerzel()[i] || '')}${o.beste ? `<small>${notenText(o.beste)}</small>` : ''}</span>` }));
     m.setZIndexOffset(o.zustand === 'leer' ? 0 : (o.beste ? 2000 - o.beste * 100 : 500));
