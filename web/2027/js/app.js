@@ -1,6 +1,6 @@
 /* Reeperbahn 2027 - Oberflaeche. Gerechnet wird in kern.js, gespeichert in
    speicher.js, abgeglichen in team.js. Kein Build-Schritt. */
-import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
+import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, ETIKETTEN, kurzwort, ohneUrteil, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
 import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit } from './zeit.js';
@@ -23,10 +23,24 @@ probeFuellen();
 const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fav: new Set(store.get('fav', [])), note: store.get('note', {}),
                fest: new Set(store.get('fest', [])),      // Auftritte, die man fuer den Abend festhaelt
-               raus: new Set(store.get('raus', [])) };    // Auftritte, die man herausgenommen hat
+               raus: new Set(store.get('raus', [])),      // Auftritte, die man herausgenommen hat
+               seenShow: new Set(store.get('seenShow', [])),   // abgehakte Konzerte, je Auftritt
+               tags: store.get('tags', {}) };             // Etiketten je Act
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
 const alt = vorjahr();
 const aufgedeckt = new Set(store.get('aufgedeckt', []));
+let eigeneWoerter = store.get('woerter', []);          // eigene Etiketten zusaetzlich zur Vorauswahl
+
+/* Gesehen gilt fuers ganze Team: wer zusammen hingeht, hakt einmal ab. Die
+   eigene Menge bleibt aber die eigene - der Haken der anderen wird nicht
+   hineingeschrieben, sonst kaeme ein zurueckgenommener beim Abgleich zurueck. */
+const gesehenSids = () => new Set([...mine.seenShow, ...andere.flatMap((o) => (o.seenShow || []).map(String))]);
+function gesehenNeuRechnen() {
+  const alle = gesehenSids();
+  const acts = (sids) => new Set(S.data.shows.filter((s) => sids.has(String(s.id))).map((s) => S.data.acts[s.a].id));
+  mine.gesehenActs = acts(alle);
+  mine.eigeneGesehenActs = acts(mine.seenShow);
+}
 const team = teamClient(store);
 const uebernommen = teamUebernehmen();
 
@@ -86,6 +100,21 @@ const notenKnoepfe = (id) => NOTEN.map(([k, label]) =>
   `<button type="button" data-r="${k}" class="${Number.isInteger(k) ? (k >= 4 ? 'schmal' : '') : 'halb'}"
     aria-pressed="${+mine.rate[id] === k}" aria-label="${notenText(k)} – ${label}"><b>${notenText(k)}</b><small>${label}</small></button>`).join('');
 
+/* Das Urteil nach dem Konzert steht neben der Erwartung, mit einem Pfeil davor. */
+const urteilMarke = (a) => (mine.rateSeen[a.id]
+  ? `<span class="note nach n-${stufe(mine.rateSeen[a.id])}" title="Nach dem Konzert">→${notenText(mine.rateSeen[a.id])}</span>` : '');
+/* Etiketten als Abkuerzung: die eigenen gefuellt, die des Teams umrandet. */
+function etikettenKurz(a) {
+  const eigene = mine.tags[a.id] || [];
+  const team_ = [...new Set(andere.flatMap((o) => (o.tags || {})[a.id] || []))].filter((w) => !eigene.includes(w));
+  if (!eigene.length && !team_.length) return '';
+  return `<p class="act-etiketten">${eigene.map((w) => `<span class="wort" title="${esc(w)}">${esc(kurzwort(w))}</span>`).join('')}${
+    team_.map((w) => `<span class="wort fremd" title="${esc(w)} (Team)">${esc(kurzwort(w))}</span>`).join('')}</p>`;
+}
+const urteilKnoepfe = (id) => NOTEN.map(([k, label]) =>
+  `<button type="button" data-rs="${k}" class="${Number.isInteger(k) ? (k >= 4 ? 'schmal' : '') : 'halb'}"
+    aria-pressed="${+mine.rateSeen[id] === k}" aria-label="Nach dem Konzert: ${notenText(k)} – ${label}"><b>${notenText(k)}</b><small>${label}</small></button>`).join('');
+
 /* Die Auftritte eines Acts mit Uhrzeit, in Reihenfolge - fuer die Marke
    "2× Fr Sa": man sieht in der Liste gleich, an welchen Tagen er noch spielt. */
 let termineJeAct = null;
@@ -128,9 +157,10 @@ function karte(a, sh = null) {
       sh ? ` data-show="${esc(sh.id)}"` : ''}>
     ${links}
     <div class="act-text">
-      <h2>${esc(a.n)}${n > 1 ? `<span class="mal" title="${esc(tm.map((s) => `${tagName(s.d)} ${s.t.slice(11, 16)} ${
-        s.v != null ? S.data.venues[s.v].n : ''}`).join(' · '))}">${n}× ${tageKurz}</span>` : ''}${marke(r)}${teamMarken(a)}</h2>
+      <h2${mine.gesehenActs && mine.gesehenActs.has(a.id) ? ' class="war-da" title="Gesehen"' : ''}>${esc(a.n)}${n > 1 ? `<span class="mal" title="${esc(tm.map((s) => `${tagName(s.d)} ${s.t.slice(11, 16)} ${
+        s.v != null ? S.data.venues[s.v].n : ''}`).join(' · '))}">${n}× ${tageKurz}</span>` : ''}${marke(r)}${urteilMarke(a)}${teamMarken(a)}</h2>
       <p>${unter.filter(Boolean).map(esc).join(' · ')}</p>
+      ${etikettenKurz(a)}${mine.note[a.id] ? `<p class="act-notiz" title="Meine Notiz">✎ ${esc(mine.note[a.id])}</p>` : ''}
       ${hin ? `<p class="act-alt">${esc(hin.text)}</p>` : ''}
     </div>
     <button type="button" class="rund${S.spielt === a.id ? ' an' : ''}" data-spiel="${a.id}"
@@ -155,7 +185,8 @@ function filterZeichnen() {
       f[k].length ? ` ${f[k + 'Nicht'] ? 'außer ' : ''}(${f[k].length})` : ''}</button>`;
   $('#filter').innerHTML = (filterAktiv(f) ? '<button type="button" class="chip" data-freset aria-label="Filter zurücksetzen" title="Filter zurücksetzen">↺</button>' : '')
     + auf('noten', 'Note') + auf('genres', 'Genre') + tri('fav', '♥')
-    + (team.config ? tri('beide', 'Beide') : '');
+    + (team.config ? tri('beide', 'Beide') : '')
+    + (mine.gesehenActs && mine.gesehenActs.size ? tri('gesehen', '✓ gesehen') : '');
   const box = $('#filterbox');
   box.hidden = !S.box;
   if (!S.box) return;
@@ -207,6 +238,15 @@ function zeichnen() {
   requestAnimationFrame(() => document.documentElement.style.setProperty('--kopf', `${$('.top').offsetHeight}px`));
   const mitZeiten = S.data.shows.some((s) => !s.tbd);
   const fest = !!jetzt(S.data.days);              // laeuft gerade ein Festivaltag?
+  gesehenNeuRechnen();
+  // Rueckblick: gesehene Konzerte ohne Urteil - sobald der Abend vorbei ist.
+  const nunR = jetzt(S.data.days);
+  const offenR = ohneUrteil(S.data, mine).filter((e) => !nunR || e.sh.d < nunR.tag);
+  $('#rueck-hinweis').hidden = !offenR.length;
+  if (offenR.length) {
+    $('#rueck-hinweis').innerHTML = `${offenR.length} gesehene${offenR.length === 1 ? 's Konzert' : ' Konzerte'} ohne Urteil.
+      <button type="button" class="link" data-rueck>Rückblick öffnen</button>`;
+  }
   if (!S.sicht) {
     // Womit die App oeffnet, waehlt jede Person selbst (Menue). Vorgabe: was
     // zuletzt offen war - und beim allerersten Mal das Durchhören.
@@ -463,6 +503,7 @@ function zeitZeichnen() {
   const feld = $('#zeit-feld');
   feld.textContent = '';
   // Konflikte zwischen Wunsch-Acts stehen ueber der Leiste, zum Antippen.
+  const gesehenS = gesehenSids();
   const kon = konflikte(L.kaesten, toleranz());
   const imKonflikt = new Set(kon.flatMap((c) => [String(c.a.sh.id), String(c.b.sh.id)]));
   $('#zeit-konflikte').hidden = !kon.length;
@@ -494,7 +535,8 @@ function zeitZeichnen() {
     b.type = 'button';
     const sid = String(k.sh.id);
     b.className = `zeit-act${eimer(k.note) ? ' hat-' + eimer(k.note) + ' n-' + stufe(k.note) : ''}${dauer * PX_JE_MIN < 32 ? ' kurz' : ''}${dauer * PX_JE_MIN >= 56 ? ' hoch' : ''}${
-      k.fest ? ' fest' : ''}${k.raus ? ' raus' : ''}${imKonflikt.has(sid) ? ' konflikt' : ''}`;
+      k.fest ? ' fest' : ''}${k.raus ? ' raus' : ''}${imKonflikt.has(sid) ? ' konflikt' : ''}${
+      gesehenS.has(sid) ? ' gesehen' : (mine.gesehenActs.has(k.act.id) ? ' anderswo' : '')}`;
     b.dataset.zeitact = k.act.id;
     b.dataset.zeitshow = sid;
     b.dataset.dauer = dauer;
@@ -508,7 +550,8 @@ function zeitZeichnen() {
     const teamFest = andere.filter((o) => (o.fest || []).includes(sid)).map((o) => (o.name || '?').slice(0, 1).toUpperCase());
     b.title = `${k.act.n} · ${uhr(k.start)}–${uhr(k.ende)}${k.geschaetzt ? ' (Ende geschätzt)' : ''} · ${ort}`
       + (k.wunsch ? (mehr.length ? ` · auch ${mehr.map((s) => `${tagName(s.d).slice(0, 2)} ${s.t.slice(11, 16)}`).join(', ')}` : ' · letzte Chance') : '')
-      + (k.fest ? ' · festgehalten' : '') + (k.raus ? ' · nicht heute' : '');
+      + (k.fest ? ' · festgehalten' : '') + (k.raus ? ' · nicht heute' : '')
+      + (gesehenS.has(sid) ? ' · gesehen' : (mine.gesehenActs.has(k.act.id) ? ' · an einem anderen Termin schon gesehen' : ''));
     // Zwei Zeilen: Name, darunter Beginn und Ort. Das Ende zeigt die Hoehe.
     // Nichts liegt uebereinander: die Note steht in der Zeile neben dem Namen und nimmt ihm lieber Breite.
     b.innerHTML = `<span class="zeit-kopfzeile"><span class="zeit-name">${esc(k.act.n)}</span>${marke(k.note)}</span>
@@ -728,11 +771,31 @@ function auftritte(a) {
       <span class="griffe">
         <button type="button" data-fest="${esc(sid)}" aria-pressed="${mine.fest.has(sid)}">Festhalten</button>
         <button type="button" data-raus="${esc(sid)}" aria-pressed="${mine.raus.has(sid)}">Nicht heute</button>
+        <button type="button" data-gesehen="${esc(sid)}" aria-pressed="${mine.seenShow.has(sid)}">✓ Gesehen</button>
+        ${!mine.seenShow.has(sid) && gesehenSids().has(sid) ? '<span class="klein" title="Im Team abgehakt">✓ Team</span>' : ''}
       </span>
       ${gleich.length ? `<span class="statt klein">Gleichzeitig: ${gleich.map((x) =>
         `<button type="button" class="link" data-statt="${esc(x.sh.id)}" data-fuer="${esc(sid)}"
           title="Stattdessen diesen festhalten">${esc(x.act.n)} ${notenText(x.note)}</button>`).join(' · ')}</span>` : ''}</li>`;
   }).join('')}</ul></section>`;
+}
+
+function teamWoerter(a) {
+  const z = andere.map((o) => [o.name || 'Team', (o.tags || {})[a.id] || []]).filter(([, w]) => w.length);
+  return z.length ? `<p class="klein">${z.map(([n, w]) => `${esc(n)}: ${w.map(esc).join(', ')}`).join(' · ')}</p>` : '';
+}
+
+/* Rueckblick: gesehene Konzerte, zu denen das Urteil noch fehlt, mit der Skala gleich daneben. */
+function rueckblick() {
+  const l = ohneUrteil(S.data, mine);
+  const d = $('#wahl');
+  d.dataset.paar = '';
+  d.innerHTML = `<div class="blatt-kopf"><h2>Rückblick</h2><button class="icon-btn" data-zu aria-label="Schließen">✕</button></div>
+    ${l.length ? l.map((e) => `<section data-id="${e.act.id}"><h3 class="rueck-name">${esc(e.act.n)}
+        <span class="klein">${tagName(e.sh.d).slice(0, 2)} ${e.sh.tbd ? '' : e.sh.t.slice(11, 16)}</span></h3>
+        <div class="noten mini urteil">${urteilKnoepfe(e.act.id)}</div></section>`).join('')
+      : '<p class="leer"><b>Alles beurteilt.</b> Zu jedem gesehenen Konzert steht eine Note.</p>'}`;
+  if (!d.open) d.showModal();
 }
 
 function detail(id) {
@@ -750,6 +813,14 @@ function detail(id) {
     </div>
     ${hin ? `<section><h3>Vorjahr</h3><p class="klein">${esc(hin.text)}. Bewertet wird 2027 neu.</p></section>` : ''}
     <section><h3>Meine Erwartung</h3><div class="noten">${notenKnoepfe(a.id)}</div></section>
+    ${mine.gesehenActs && mine.gesehenActs.has(a.id) ? `<section id="d-nachher"><h3>Nach dem Konzert: wie war es?</h3>
+      <div class="noten urteil">${urteilKnoepfe(a.id)}</div></section>` : ''}
+    <section><h3>Etiketten <span class="etikett">im Team sichtbar</span></h3>
+      <div class="woerter">${[...ETIKETTEN.map((e) => e[0]), ...eigeneWoerter].map((w) =>
+        `<button type="button" class="chip" data-wort="${esc(w)}" aria-pressed="${(mine.tags[a.id] || []).includes(w)}">${esc(w)}</button>`).join('')}
+        <form class="wort-neu" id="wort-neu"><input id="wort-feld" type="text" maxlength="24" placeholder="eigenes Wort" aria-label="Eigenes Etikett">
+          <button type="submit" class="chip">+</button></form></div>
+      ${teamWoerter(a)}</section>
     ${auftritte(a)}
     ${team.config ? `<section><h3>Team</h3><p class="klein d-team">${teamText(a)}</p></section>` : ''}
     <section><h3>Notiz <span class="etikett">privat</span></h3>
@@ -851,6 +922,42 @@ document.addEventListener('click', (e) => {
     $('#hoer-platz').innerHTML = playerHtml(spotifyEmbed(actVon(S.dran).sp));
     return;
   }
+  // ---- Gesehen, Urteil, Etiketten ----
+  const ge = t.closest('[data-gesehen]');
+  if (ge) {
+    const sid = ge.dataset.gesehen, neu = !mine.seenShow.has(sid);
+    if (neu) mine.seenShow.add(sid); else mine.seenShow.delete(sid);
+    store.set('seenShow', [...mine.seenShow]); gesehenNeuRechnen(); abgleichBald();
+    const id = S.data.acts[showVon(sid).a].id;
+    if ($('#detail').open) {
+      detail(id);
+      // Abhaken und beurteilen gehoeren zusammen: wer gerade herauskommt, hat eine Meinung.
+      if (neu) { const n = $('#d-nachher'); if (n) n.scrollIntoView({ block: 'center' }); }
+    } else ge.setAttribute('aria-pressed', String(neu));
+    actNeu(id);
+    return;
+  }
+  const rs = t.closest('[data-rs]');
+  if (rs) {
+    const id = +rs.closest('[data-id]').dataset.id, wert = +rs.dataset.rs;
+    if (+mine.rateSeen[id] === wert) delete mine.rateSeen[id]; else mine.rateSeen[id] = wert;
+    store.set('rateSeen', mine.rateSeen); abgleichBald();
+    for (const b of rs.parentElement.querySelectorAll('[data-rs]')) b.setAttribute('aria-pressed', String(+mine.rateSeen[id] === +b.dataset.rs));
+    actNeu(id);
+    return;
+  }
+  const wo = t.closest('[data-wort]');
+  if (wo) {
+    const id = +$('#detail').dataset.id, w = wo.dataset.wort;
+    const l = mine.tags[id] || [];
+    if (l.includes(w)) l.splice(l.indexOf(w), 1); else l.push(w);
+    if (l.length) mine.tags[id] = l; else delete mine.tags[id];
+    store.set('tags', mine.tags); abgleichBald();
+    wo.setAttribute('aria-pressed', String(l.includes(w)));
+    actNeu(id);
+    return;
+  }
+  if (t.closest('[data-rueck]')) { if ($('#menu').open) $('#menu').close(); rueckblick(); return; }
   // ---- Abend von Hand ----
   const fe = t.closest('[data-fest]');
   if (fe) {
@@ -968,6 +1075,21 @@ $('#detail').addEventListener('close', () => {
   if (S.sicht === 'karte') karteZeichnen();
 });
 
+// Eigenes Etikett: anlegen und gleich vergeben.
+$('#detail').addEventListener('submit', (e) => {
+  if (e.target.id !== 'wort-neu') return;
+  e.preventDefault();
+  const w = $('#wort-feld').value.trim();
+  if (!w) return;
+  const id = +$('#detail').dataset.id;
+  if (!ETIKETTEN.some((x) => x[0] === w) && !eigeneWoerter.includes(w)) { eigeneWoerter.push(w); store.set('woerter', eigeneWoerter); }
+  mine.tags[id] = [...new Set([...(mine.tags[id] || []), w])];
+  store.set('tags', mine.tags); abgleichBald();
+  detail(id); actNeu(id);
+});
+// Nach dem Rueckblick stimmen Zahlen und Hinweis nicht mehr - neu zeichnen.
+$('#wahl').addEventListener('close', () => { if (S.data) { const y = scrollY; zeichnen(); scrollTo({ top: y, behavior: 'instant' }); } });
+
 let notizZeit = null;
 $('#detail').addEventListener('input', (e) => {
   if (e.target.id !== 'd-notiz') return;
@@ -977,6 +1099,7 @@ $('#detail').addEventListener('input', (e) => {
     const text = e.target.value.trim();
     if (text) mine.note[id] = text; else delete mine.note[id];
     store.set('note', mine.note);      // Notizen bleiben auf dem Geraet, sie gehen nicht ins Team
+    actNeu(id);                        // die Notiz steht auch an der Karte
   }, 400);
 });
 
@@ -1092,7 +1215,8 @@ async function abgleich(laut, schreiben = false) {
     const neu = await team.pull(suchen ? null : bekannte);
     if (suchen) { letzteSuche = Date.now(); bekannte = neu.map((o) => o.id); store.set('mitglieder', bekannte); }
     const vorher = JSON.stringify(andere);
-    andere = neu.map((o) => ({ id: o.id, name: o.name, rate: o.rate || {}, fav: o.fav || [], fest: o.fest || [] }));
+    andere = neu.map((o) => ({ id: o.id, name: o.name, rate: o.rate || {}, fav: o.fav || [], fest: o.fest || [],
+                               seenShow: o.seenShow || [], rateSeen: o.rateSeen || {}, tags: o.tags || {} }));
     store.set('andere', andere);
     letzterAbgleich = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
     if (JSON.stringify(andere) !== vorher) zeichnen(); else $('#stand').textContent = $('#stand').textContent.replace(/( · Team.*)?$/, ` · Team-Abgleich an, ${letzterAbgleich}`);

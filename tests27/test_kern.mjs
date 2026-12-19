@@ -1,6 +1,6 @@
 /* Prueft die Rechnung der App 2027 ohne Browser.  node tests27/test_kern.mjs */
 import fs from 'node:fs';
-import { eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, beideWollen, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
+import { eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, beideWollen, ETIKETTEN, kurzwort, ohneUrteil, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
          hinweisVorjahr } from '../web/2027/js/kern.js';
 
 let fails = 0;
@@ -76,6 +76,23 @@ ok('Vorjahr: Note, gesehen und Einsatz stehen im Hinweis',
    h.text === '2026 dabei · Note 1,5 · gesehen · Vorverkauf · Ticket bis 30 €', h.text);
 ok('Vorjahr: dabei, aber nie bewertet',
    hinweisVorjahr(data.acts[2], { rate: {}, seen: [], commit: {} }).text === '2026 dabei · ohne Note');
+
+const mitGesehen = { ...mine, gesehenActs: new Set([2]) };
+ok('Filter Gesehen: nur und ohne - über die Menge, die auch die Haken des Teams fasst',
+   sichtbar(data, { f: F({ gesehen: 1 }) }, mitGesehen).map((a) => a.id).join() === '2'
+   && sichtbar(data, { f: F({ gesehen: -1 }) }, mitGesehen).map((a) => a.id).join() === '3,1');
+const dg = meinDokument({ ...mine, seenShow: new Set(['5', '6']), eigeneGesehenActs: new Set([2]), tags: { 2: ['tanzbar'] } }, 'Ich');
+ok('Team-Dokument: abgehakte Auftritte, daraus die Acts, und die Etiketten gehen mit',
+   dg.seenShow.join() === '5,6' && dg.seen.join() === '2' && dg.tags[2][0] === 'tanzbar');
+ok('Etiketten: die Vorauswahl von Lars ist dabei, jedes Wort hat eine eigene Abkürzung',
+   ['für die Location', 'zu viel Elektro', 'im Vorbeigehen', 'könnte süß sein', 'scheppert ordentlich'].every((w) => ETIKETTEN.some((e) => e[0] === w))
+   && new Set(ETIKETTEN.map((e) => e[1])).size === ETIKETTEN.length);
+ok('Abkürzung: aus der Vorauswahl die feste, ein eigenes Wort wird gekürzt',
+   kurzwort('zu viel Elektro') === 'Elek' && kurzwort('Gänsehaut pur') === 'Gänse');
+const dz = { acts: [{ id: 1, n: 'A' }, { id: 2, n: 'B' }], shows: [{ id: '5', a: 0 }, { id: '6', a: 1 }, { id: '7', a: 1 }] };
+ok('Rückblick: gesehen ohne Urteil - je Act einmal, Beurteilte fehlen',
+   ohneUrteil(dz, { seenShow: new Set(['5', '6', '7']), rateSeen: { 1: 2 } }).map((e) => e.act.id).join() === '2'
+   && ohneUrteil(dz, { seenShow: new Set(), rateSeen: {} }).length === 0);
 
 ok('Stufe: jede der sieben Noten hat ihre eigene', [1, 1.5, 2, 2.5, 3, 4, 5].map(stufe).join() === '1,15,2,25,3,4,5' && stufe(0) === '');
 const orte26 = JSON.parse(fs.readFileSync('web/2026/data/lineup.json', 'utf8')).venues;

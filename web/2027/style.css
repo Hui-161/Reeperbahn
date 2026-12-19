@@ -501,3 +501,27 @@ button.link { padding: 0; border: 0; background: none; color: var(--akzent); fon
 .wahl-seite { display: flex; flex-direction: column; gap: .35rem; padding: .6rem; border: 1px solid var(--linie); border-radius: var(--rund); background: var(--senke); min-width: 0; }
 .wahl-seite h3 { margin: 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--tinte); overflow-wrap: anywhere; }
 .wahl-seite .gross { margin-top: auto; min-height: 44px; font-size: .9rem; }
+
+/* ---------- Gesehen, Urteil, Etiketten ---------- */
+.note.nach { padding: 0 .3rem; }
+.war-da::before { content: "✓ "; color: var(--akzent); }
+.act-etiketten { display: flex; flex-wrap: wrap; gap: .2rem; margin: .2rem 0 0 !important; }
+.wort { padding: 0 .35rem; border-radius: 999px; background: var(--akzent); color: var(--akzent-tinte); font-size: .68rem; font-weight: 700; }
+.wort.fremd { background: none; color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
+/* Die Notiz ist privat und steht deshalb anders da als die geteilten Etiketten: kursiv mit Stift. */
+.act-notiz { font-style: italic; color: var(--tinte-blass) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.woerter { display: flex; flex-wrap: wrap; gap: .3rem; }
+.woerter .chip { min-height: 34px; font-size: .8rem; }
+.wort-neu { display: flex; gap: .25rem; }
+.wort-neu input { width: 8.5rem; min-height: 34px; padding: 0 .6rem; background: var(--senke); border: 1px solid var(--linie); border-radius: 999px; font-size: .85rem; }
+.noten.urteil button[aria-pressed="true"] { background: var(--nf); border-color: var(--nf); color: var(--nt); }
+.noten.urteil button[data-rs="1"] { --nf: #c026d3; --nt: #fff; } .noten.urteil button[data-rs="1.5"] { --nf: #1f7a35; --nt: #fff; }
+.noten.urteil button[data-rs="2"] { --nf: #f5c400; --nt: #17131f; } .noten.urteil button[data-rs="2.5"] { --nf: #f08a1c; --nt: #17131f; }
+.noten.urteil button[data-rs="3"] { --nf: #c81e1e; --nt: #fff; } .noten.urteil button[data-rs="4"] { --nf: #1e3a8a; --nt: #fff; }
+.noten.urteil button[data-rs="5"] { --nf: #000; --nt: #fff; }
+.noten.urteil button[aria-pressed="true"] small { color: var(--nt); }
+/* Zeitleiste: hier war ich (schraffiert) - und: diesen Act habe ich an einem anderen Termin schon gesehen (blau). */
+.zeit-act.gesehen { background-image: repeating-linear-gradient(135deg, transparent 0 7px, var(--linie) 7px 8px); }
+.zeit-act.anderswo { background: #b8d4f5; color: #12111a; }
+.zeit-act.anderswo .zeit-ort, .zeit-act.anderswo .zeit-ort b { color: #2b3a52; }
+.rueck-name { text-transform: none !important; letter-spacing: 0 !important; font-size: .95rem !important; color: var(--tinte) !important; display: flex; gap: .5rem; align-items: baseline; }

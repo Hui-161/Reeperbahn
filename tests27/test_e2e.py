@@ -575,6 +575,57 @@ with sync_playwright() as p:
           stand_()[0] == [kB["id"]] and not pg.evaluate("() => document.querySelector('#detail').open")
           and "fest" not in kasten(kA).get_attribute("class"))
     check("Keine JS-Fehler beim Abend von Hand", not pg.fehler, str(pg.fehler[:2]))
+
+    # --- Gesehen, Urteil nach dem Konzert, Etiketten, Rückblick ---
+    ls = lambda k_: pg.evaluate("(k) => JSON.parse(localStorage.getItem('rbf27probe.' + k) || 'null')", k_)
+    kasten(kB).click(); pg.wait_for_selector("#detail[open]")
+    check("Vor dem Abhaken gibt es keine Frage nach dem Urteil", pg.locator("#d-nachher").count() == 0)
+    pg.click(f'#detail [data-gesehen="{kB["id"]}"]'); pg.wait_for_selector("#d-nachher")
+    check("Abhaken merkt sich den Auftritt und fragt gleich „wie war es?“",
+          ls("seenShow") == [kB["id"]] and pg.locator("#d-nachher [data-rs]").count() == 7)
+    pg.click('#d-nachher [data-rs="1.5"]'); pg.wait_for_timeout(150)
+    check("Das Urteil steht getrennt von der Erwartung",
+          ls("rateSeen") == {str(idB_): 1.5} and ls("rate")[str(idB_)] == 2)
+    pg.click('#detail [data-wort="tanzbar"]'); pg.fill("#wort-feld", "Gänsehaut"); pg.click("#wort-neu button"); pg.wait_for_timeout(200)
+    check("Etiketten: eines aus der Vorauswahl und ein eigenes",
+          ls("tags") == {str(idB_): ["tanzbar", "Gänsehaut"]} and ls("woerter") == ["Gänsehaut"]
+          and pg.get_attribute('#detail [data-wort="Gänsehaut"]', "aria-pressed") == "true")
+    pg.fill("#d-notiz", "kam spät, war es wert"); pg.wait_for_timeout(600)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    check("In der Zeitleiste ist der gesehene Auftritt schraffiert", "gesehen" in kasten(kB).get_attribute("class"))
+    pg.click('.tabs [data-sicht="liste"]'); pg.click(f'#ordnung [data-ltag="{TAG}"]'); pg.wait_for_timeout(300)
+    kb = pg.locator(f'#liste .act[data-show="{kB["id"]}"]')
+    check("Programmliste: Urteil mit Pfeil, Etiketten als Abkürzung, die Notiz mit Stift",
+          kb.locator(".note.nach").inner_text() == "→1,5" and kb.locator(".act-etiketten").inner_text().split() == ["tanz", "Gänse"]
+          and "kam spät" in kb.locator(".act-notiz").inner_text() and kb.locator("h2.war-da").count() == 1,
+          kb.inner_text()[:120].replace("\n", " | "))
+    pg.click('[data-ftri="gesehen"]'); pg.wait_for_timeout(300)
+    check("Filter „gesehen“: nur der abgehakte Act", {int(x) for x in pg.locator("#liste .act").evaluate_all("l => l.map(e => e.dataset.id)")} == {idB_})
+    pg.click("[data-freset]"); pg.wait_for_timeout(200)
+    # Ein zweiter Act wird abgehakt, aber nicht beurteilt: der Rückblick fragt nach.
+    pg.locator(f'#liste .act[data-show="{kA["id"]}"] .act-text').click(); pg.wait_for_selector("#detail[open]")
+    pg.click(f'#detail [data-gesehen="{kA["id"]}"]'); pg.wait_for_selector("#d-nachher"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.reload(wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    check("Gesehen ohne Urteil: die App weist darauf hin",
+          pg.locator("#rueck-hinweis").is_visible() and "1 gesehenes Konzert ohne Urteil" in pg.inner_text("#rueck-hinweis"))
+    pg.click("#rueck-hinweis [data-rueck]"); pg.wait_for_selector("#wahl[open]")
+    check("Der Rückblick nennt genau den Act ohne Urteil",
+          pg.locator("#wahl section[data-id]").count() == 1 and alt["acts"][kA["a"]]["n"] in pg.inner_text("#wahl"))
+    pg.click('#wahl [data-rs="3"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    check("Mit dem Urteil ist der Hinweis weg", ls("rateSeen")[str(idA_)] == 3 and pg.locator("#rueck-hinweis").is_hidden())
+    # „Schon gesehen“ an einem anderen Termin: der zweite Auftritt desselben Acts trägt Blau.
+    zwei = next(a_ for a_ in alt["acts"] if sum(1 for s_ in alt["shows"] if alt["acts"][s_["a"]] is a_ and not s_["tbd"]) == 2)
+    t1, t2 = sorted((s_ for s_ in alt["shows"] if alt["acts"][s_["a"]] is zwei and not s_["tbd"]), key=lambda s_: s_["t"])
+    pg.evaluate("""([id, sid]) => { const r = JSON.parse(localStorage.getItem('rbf27probe.rate')); r[id] = 1;
+      localStorage.setItem('rbf27probe.rate', JSON.stringify(r));
+      localStorage.setItem('rbf27probe.seenShow', JSON.stringify([...JSON.parse(localStorage.getItem('rbf27probe.seenShow')), sid])); }""",
+      [str(zwei["id"]), t1["id"]])
+    pg.reload(wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    pg.click("#tab-zeit"); pg.click(f'#zeit-tage [data-tag="{t2["d"]}"]'); pg.wait_for_selector(f'.zeit-act[data-zeitshow="{t2["id"]}"]')
+    check("Der andere Termin eines schon gesehenen Acts ist blau hinterlegt",
+          "anderswo" in pg.get_attribute(f'.zeit-act[data-zeitshow="{t2["id"]}"]', "class")
+          and pg.locator(f'.zeit-act[data-zeitshow="{t2["id"]}"]').evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(184, 212, 245)")
+    check("Keine JS-Fehler bei Gesehen und Rückblick", not pg.fehler, str(pg.fehler[:2]))
     ctx.close()
 
     # --- Während des Festivals: zwei Reiter, und „Jetzt“ springt zur laufenden Stunde ---

@@ -24,8 +24,8 @@ const falten = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\
 /* Die Filter der Liste. Nur die wichtigen (Auswahl von Lars), und jeder
    laesst sich umkehren: "alles ausser". noten und genres sind Listen, fav und
    beide kennen drei Zustaende: 0 aus, 1 nur, -1 ohne. */
-export const leererFilter = () => ({ noten: [], notenNicht: false, genres: [], genresNicht: false, fav: 0, beide: 0 });
-export const filterAktiv = (f) => !!(f && (f.noten.length || f.genres.length || f.fav || f.beide));
+export const leererFilter = () => ({ noten: [], notenNicht: false, genres: [], genresNicht: false, fav: 0, beide: 0, gesehen: 0 });
+export const filterAktiv = (f) => !!(f && (f.noten.length || f.genres.length || f.fav || f.beide || f.gesehen));
 
 /* "Beide": ein Act, den man selbst UND jemand im Team will - beide Favorit
    oder beide Note 1 bis 2 (ueber den Eimer, 2,5 zaehlt zur 2). */
@@ -48,6 +48,8 @@ export function passt(a, f, mine, andere) {
   }
   if (f.fav && mine.fav.has(a.id) !== (f.fav === 1)) return false;
   if (f.beide && beideWollen(a.id, mine, andere) !== (f.beide === 1)) return false;
+  // Gesehen gilt fuers Team: mine.gesehenActs fasst die eigenen Haken und die der anderen.
+  if (f.gesehen && !!(mine.gesehenActs && mine.gesehenActs.has(a.id)) !== (f.gesehen === 1)) return false;
   return true;
 }
 
@@ -90,8 +92,10 @@ export function teamZuAct(actId, andere, eigeneNote, aufgedeckt = false) {
 /* Das eigene Team-Dokument. Feldnamen nach DATENVERTRAG.md - die Uhr liest
    dieselben. seen/seenShow/filters bleiben leer, bis es Spielzeiten gibt. */
 export function meinDokument(mine, name) {
-  return { name: name || 'Web', fav: [...mine.fav], seen: [], seenShow: [],
+  return { name: name || 'Web', fav: [...mine.fav],
+           seen: [...(mine.eigeneGesehenActs || [])], seenShow: [...(mine.seenShow || [])],
            rate: mine.rate, rateSeen: mine.rateSeen || {}, filters: [],
+           tags: mine.tags || {},             // Etiketten je Act - im Team geteilt
            fest: [...(mine.fest || [])],      // was man fuer den Abend festgehalten hat - das Team sieht es
            at: new Date().toISOString() };
 }
@@ -176,4 +180,27 @@ export function ortsKuerzel(venues) {
     codes[i] = code;
   }
   return codes;
+}
+
+/* Etiketten: fertige Woerter zum Antippen, statt im Club einen Satz zu tippen.
+   Die Vorauswahl stammt von Lars; die Abkuerzung steht in der Programmliste,
+   wo fuer das ganze Wort kein Platz ist. Eigene Woerter kuerzt die App selbst. */
+export const ETIKETTEN = [
+  ['für die Location', 'Loc'], ['zu viel Elektro', 'Elek'], ['im Vorbeigehen', 'Vorb'],
+  ['könnte süß sein', 'süß'], ['scheppert ordentlich', 'schep'], ['live besser', 'live+'],
+  ['Stimme', 'Stim'], ['tanzbar', 'tanz'], ['zu voll', 'voll'], ['zu leise', 'leise'],
+];
+export const kurzwort = (wort) => (ETIKETTEN.find((e) => e[0] === wort) || [null, String(wort).trim().slice(0, 5)])[1];
+
+/* Gesehene Konzerte, zu denen das Urteil noch fehlt - fuer den Rueckblick.
+   Gezaehlt wird je Act einmal, mit seinem letzten abgehakten Auftritt. */
+export function ohneUrteil(data, mine) {
+  const out = new Map();
+  for (const sh of data.shows) {
+    if (!mine.seenShow.has(String(sh.id))) continue;
+    const act = data.acts[sh.a];
+    if (mine.rateSeen[act.id]) continue;
+    out.set(act.id, { act, sh });
+  }
+  return [...out.values()];
 }
