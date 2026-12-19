@@ -21,12 +21,41 @@ export function spotifyEmbed(url) {
 
 const falten = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-/* Welche Acts die Liste zeigt. filter: 'alle' | 'offen' | 'fav'. */
-export function sichtbar(data, { filter = 'alle', q = '' } = {}, mine) {
+/* Die Filter der Liste. Nur die wichtigen (Auswahl von Lars), und jeder
+   laesst sich umkehren: "alles ausser". noten und genres sind Listen, fav und
+   beide kennen drei Zustaende: 0 aus, 1 nur, -1 ohne. */
+export const leererFilter = () => ({ noten: [], notenNicht: false, genres: [], genresNicht: false, fav: 0, beide: 0 });
+export const filterAktiv = (f) => !!(f && (f.noten.length || f.genres.length || f.fav || f.beide));
+
+/* "Beide": ein Act, den man selbst UND jemand im Team will - beide Favorit
+   oder beide Note 1 bis 2 (ueber den Eimer, 2,5 zaehlt zur 2). */
+export function beideWollen(id, mine, andere) {
+  const will = (rate, fav) => fav || (eimer(rate) >= 1 && eimer(rate) <= 2);
+  return will(mine.rate[id], mine.fav.has(id))
+    && (andere || []).some((o) => will((o.rate || {})[id], (o.fav || []).includes(id)));
+}
+
+export function passt(a, f, mine, andere) {
+  if (!f) return true;
+  if (f.noten.length) {
+    const drin = f.noten.includes(eimer(mine.rate[a.id]));      // 0 = unbewertet
+    if (drin === !!f.notenNicht) return false;
+  }
+  if (f.genres.length) {
+    const eigene = a.g && a.g.length ? a.g : [-1];               // -1 = ohne Angabe
+    const drin = eigene.some((g) => f.genres.includes(g));
+    if (drin === !!f.genresNicht) return false;
+  }
+  if (f.fav && mine.fav.has(a.id) !== (f.fav === 1)) return false;
+  if (f.beide && beideWollen(a.id, mine, andere) !== (f.beide === 1)) return false;
+  return true;
+}
+
+/* Welche Acts die Liste zeigt: Filter und Suche, alphabetisch. */
+export function sichtbar(data, { f = null, q = '' } = {}, mine, andere = []) {
   const such = falten(q).trim();
   return data.acts.filter((a) => {
-    if (filter === 'offen' && mine.rate[a.id]) return false;
-    if (filter === 'fav' && !mine.fav.has(a.id)) return false;
+    if (!passt(a, f, mine, andere)) return false;
     if (!such) return true;
     const heu = falten([a.n, a.c, ...(a.g || []).map((i) => data.genres[i])].join(' '));
     return heu.includes(such);

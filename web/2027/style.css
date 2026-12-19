@@ -453,3 +453,19 @@ h1 span { color: var(--auf-top-weich); }
 .ort.buendel { font-size: .74rem; }
 .ort-leer, .ort.buendel.ort-leer { width: 14px; min-width: 14px; height: 14px; padding: 0; margin: 0; }
 .ort.buendel.ort-leer { width: auto; height: 20px; padding: 0 .35rem; }
+
+/* ---------- Kopf: Suche und Karte neben dem Menue, Filter darunter ---------- */
+.icon-btn { margin-left: 0; }
+.icon-btn.erstes { margin-left: auto; }
+.blatt .icon-btn, .ort-blatt .icon-btn { margin-left: auto; }
+.top .icon-btn[aria-pressed="true"] { background: rgb(255 255 255 / .22); }
+#q { display: none; }
+body.suche[data-sicht="liste"] #q { display: block; }
+.top .chip.nicht[aria-pressed="true"] { background: #17131f; border-color: #17131f; color: #ffffff; }
+.filterbox { flex-wrap: wrap; overflow: visible; }
+.filterbox .um { margin-left: auto; border-style: dashed; border-color: var(--auf-top-weich); }
+.chip.jetzt { border-style: dashed; }
+body[data-sicht="hoeren"] #filterbox, body[data-sicht="zeit"] #filterbox, body[data-sicht="karte"] #filterbox,
+body:not([data-sicht="liste"]) #ordnung { display: none !important; }
+.zeile { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .9rem; margin-bottom: .5rem; }
+.zeile select { min-height: var(--tipp); padding: 0 .5rem; background: var(--senke); border: 1px solid var(--linie); border-radius: var(--rund); font: inherit; color: inherit; }

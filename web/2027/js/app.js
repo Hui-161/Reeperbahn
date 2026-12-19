@@ -1,6 +1,6 @@
 /* Reeperbahn 2027 - Oberflaeche. Gerechnet wird in kern.js, gespeichert in
    speicher.js, abgeglichen in team.js. Kein Build-Schritt. */
-import { NOTEN, eimer, notenText, stufe, ortsKuerzel, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
+import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
 import { leiste, uhr, jetzt, programm } from './zeit.js';
@@ -8,7 +8,7 @@ import { spanne, lage as ortsLage } from './ort.js';
 import { teamClient } from './team.js';
 
 const $ = (s) => document.querySelector(s);
-const S = { data: null, filter: 'alle', q: '', spielt: null,
+const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})), box: null, q: '', spielt: null,
             sicht: null,            // 'hoeren' | 'liste'; null = beim Laden entscheiden
             dran: null,             // der Act, der im Durchhoeren gerade dran ist
             tag: null, bis: 3,      // Zeitleiste: Festivaltag und "Noten bis"
@@ -139,6 +139,55 @@ function karte(a, sh = null) {
   </article>`;
 }
 
+/* ---------- Filter ----------
+   Vier Filter, jeder umkehrbar: Note und Genre klappen eine Auswahl auf,
+   ♥ und "Beide" schalten mit jedem Tipp weiter: aus, nur, ohne. */
+function filterZeichnen() {
+  const f = S.f;
+  const tri = (k, name) => `<button type="button" class="chip${f[k] === -1 ? ' nicht' : ''}" data-ftri="${k}"
+    aria-pressed="${f[k] !== 0}">${f[k] === 1 ? 'nur ' : (f[k] === -1 ? 'ohne ' : '')}${name}</button>`;
+  const auf = (k, name) => `<button type="button" class="chip${f[k + 'Nicht'] && f[k].length ? ' nicht' : ''}" data-fbox="${k}"
+    aria-expanded="${S.box === k}" aria-pressed="${f[k].length > 0}">${name}${
+      f[k].length ? ` ${f[k + 'Nicht'] ? 'außer ' : ''}(${f[k].length})` : ''}</button>`;
+  $('#filter').innerHTML = (filterAktiv(f) ? '<button type="button" class="chip" data-freset aria-label="Filter zurücksetzen" title="Filter zurücksetzen">↺</button>' : '')
+    + auf('noten', 'Note') + auf('genres', 'Genre') + tri('fav', '♥')
+    + (team.config ? tri('beide', 'Beide') : '');
+  const box = $('#filterbox');
+  box.hidden = !S.box;
+  if (!S.box) return;
+  const wert = (liste, w, name, cls = '') => `<button type="button" class="chip ${cls}" data-fliste="${liste}" data-fwert="${w}"
+    aria-pressed="${f[liste].includes(w)}">${esc(name)}</button>`;
+  const um = `<button type="button" class="chip um" data-fnicht="${S.box}" aria-pressed="${!!f[S.box + 'Nicht']}"
+    title="Kehrt die Auswahl um">alles außer</button>`;
+  box.innerHTML = (S.box === 'noten'
+    ? [1, 2, 3, 4, 5].map((n) => wert('noten', n, String(n))).join('') + wert('noten', 0, 'unbewertet')
+    : S.data.genres.map((g, i) => wert('genres', i, g)).join('') + wert('genres', -1, 'ohne Angabe')) + um;
+}
+function filterGeaendert() {
+  store.set('filter', S.f);
+  zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+}
+
+/* Zur aktuellen Stunde springen - nur waehrend das Festival laeuft. */
+function zuJetzt() {
+  const nun = jetzt(S.data.days);
+  if (!nun) return;
+  const kopf = $('.top').offsetHeight;
+  if (S.sicht === 'zeit') {
+    S.tag = nun.tag; zeitZeichnen();
+    const strich = document.querySelector('.zeit-jetzt');
+    if (strich) scrollTo({ top: Math.max(0, strich.getBoundingClientRect().top + scrollY - kopf - 80), behavior: 'instant' });
+    return;
+  }
+  S.ltag = nun.tag; S.ordnung = 'zeit'; zeichnen();
+  // Die Ueberschrift der laufenden Stunde, sonst die letzte davor.
+  const h = Math.floor(nun.min / 60) % 24;
+  const koepfe = [...document.querySelectorAll(`.stunde[data-stunde^="${nun.tag}|"]`)];
+  const std = (e) => { const x = +e.dataset.stunde.split('|')[1]; return x < 6 ? x + 24 : x; };
+  const ziel = koepfe.filter((e) => std(e) <= (h < 6 ? h + 24 : h)).pop() || koepfe[0];
+  if (ziel) scrollTo({ top: Math.max(0, ziel.getBoundingClientRect().top + scrollY - kopf), behavior: 'instant' });
+}
+
 /* ---------- Zeichnen ---------- */
 
 function lage(z) {
@@ -152,29 +201,38 @@ function zeichnen() {
   const z = zaehlen(S.data, mine);
   // Die Stunden-Ueberschriften der Programmliste kleben unter der Kopfleiste, deren Hoehe sich aendert.
   requestAnimationFrame(() => document.documentElement.style.setProperty('--kopf', `${$('.top').offsetHeight}px`));
-  // Der Start ist das Durchhören, solange es Unbewertete gibt.
-  if (!S.sicht) S.sicht = z.offen ? 'hoeren' : 'liste';
+  const mitZeiten = S.data.shows.some((s) => !s.tbd);
+  const fest = !!jetzt(S.data.days);              // laeuft gerade ein Festivaltag?
+  if (!S.sicht) {
+    // Womit die App oeffnet, waehlt jede Person selbst (Menue). Vorgabe: was
+    // zuletzt offen war - und beim allerersten Mal das Durchhören.
+    const wahl = store.get('start', 'zuletzt');
+    let s = wahl === 'zuletzt' ? store.get('sicht', null) : wahl;
+    if (s === 'zeit' && !mitZeiten) s = null;
+    if (s === 'hoeren' && !z.offen) s = null;
+    S.sicht = s || (z.offen && !fest ? 'hoeren' : 'liste');
+  }
   document.body.dataset.sicht = S.sicht;
   for (const b of document.querySelectorAll('button[data-sicht]')) {
     b.setAttribute('aria-pressed', String(b.dataset.sicht === S.sicht));
   }
   $('#tab-offen').textContent = z.offen || '';
   $('#tab-alle').textContent = z.alle;
-  // Die Zeitleiste gibt es erst, wenn mindestens ein Auftritt eine Uhrzeit hat.
-  $('#tab-zeit').hidden = !S.data.shows.some((s) => !s.tbd);
-  // Die Karte braucht Uhrzeiten UND Spielorte mit Koordinaten.
-  $('#tab-karte').hidden = $('#tab-zeit').hidden || !S.data.venues.some((v) => v.lat != null);
+  /* Die Reiter richten sich nach der Jahreszeit (Entscheidung von Lars):
+     ohne Uhrzeiten Durchhören und Acts; mit Uhrzeiten kommt die Zeitleiste
+     dazu und die Liste heisst Programm; laeuft das Festival, weicht das
+     Durchhören ins Menue. Karte und Suche stehen oben. */
+  $('#tab-zeit').hidden = !mitZeiten;
+  $('#tab-hoeren').hidden = fest && mitZeiten;
+  $('#tab-liste-name').textContent = mitZeiten ? 'Programm' : 'Alle Acts';
+  $('#btn-karte').hidden = !mitZeiten || !S.data.venues.some((v) => v.lat != null);
+  $('#btn-karte').setAttribute('aria-pressed', String(S.sicht === 'karte'));
+  filterZeichnen();
   if (S.sicht === 'hoeren') hoerenZeichnen();
   if (S.sicht === 'zeit') zeitZeichnen();
   if (S.sicht === 'karte') karteZeichnen();
-  const namen = { alle: `Alle (${z.alle})`, offen: `Noch offen (${z.offen})` };
-  for (const c of document.querySelectorAll('[data-filter]')) {
-    c.setAttribute('aria-pressed', String(c.dataset.filter === S.filter));
-    if (namen[c.dataset.filter]) c.textContent = namen[c.dataset.filter];
-  }
   lage(z);
-  const acts = sichtbar(S.data, S, mine);
-  const mitZeiten = S.data.shows.some((s) => !s.tbd);
+  const acts = sichtbar(S.data, S, mine, andere);
   $('#ordnung').hidden = !mitZeiten;
   let html;
   if (mitZeiten && S.ordnung === 'zeit') {
@@ -182,9 +240,10 @@ function zeichnen() {
     const tage = S.data.days;
     $('#ordnung').innerHTML = `<button type="button" class="chip" data-ltag="" aria-pressed="${!S.ltag}">Alle Tage</button>`
       + tage.map((t) => `<button type="button" class="chip" data-ltag="${t}" aria-pressed="${t === S.ltag}">${tagName(t).slice(0, 2)}</button>`).join('')
+      + (fest ? '<button type="button" class="chip jetzt" data-jetzt>Jetzt</button>' : '')
       + '<button type="button" class="chip" data-ordnung="name" aria-pressed="false">A–Z</button>';
     html = programm(S.data, S.ltag || null, new Set(acts.map((x) => x.id))).map((e) =>
-      (e.kopf ? `<h3 class="stunde">${tagName(e.kopf.tag).slice(0, 2)} · ${e.kopf.stunde == null ? 'Uhrzeit offen' : e.kopf.stunde + ' Uhr'}</h3>` : '')
+      (e.kopf ? `<h3 class="stunde" data-stunde="${e.kopf.tag}|${e.kopf.stunde}">${tagName(e.kopf.tag).slice(0, 2)} · ${e.kopf.stunde == null ? 'Uhrzeit offen' : e.kopf.stunde + ' Uhr'}</h3>` : '')
       + karte(e.act, e.sh)).join('');
   } else {
     $('#ordnung').innerHTML = '<button type="button" class="chip" data-ordnung="zeit" aria-pressed="false">Nach Uhrzeit</button>'
@@ -192,8 +251,7 @@ function zeichnen() {
     html = acts.map((x) => karte(x)).join('');
   }
   $('#liste').innerHTML = html ? html
-    : `<p class="leer"><b>Nichts gefunden.</b> ${S.filter === 'offen' && !S.q
-        ? 'Alle angekündigten Acts sind bewertet.' : 'Filter oder Suche lockern.'}</p>`;
+    : `<p class="leer"><b>Nichts gefunden.</b> ${filterAktiv(S.f) || S.q ? 'Filter oder Suche lockern.' : ''}</p>`;
   const d = new Date(S.data.generated_at);
   $('#stand').textContent = `Stand ${isNaN(d) ? S.data.generated_at : d.toLocaleDateString('de-DE')}`
     + (team.config ? ` · Team-Abgleich an${letzterAbgleich ? ', ' + letzterAbgleich : ''}` : '');
@@ -210,8 +268,6 @@ function actNeu(id) {
     knoten.outerHTML = karte(actVon(id), sh);
   }
   const z = zaehlen(S.data, mine);
-  const offen = document.querySelector('[data-filter="offen"]');
-  if (offen) offen.textContent = `Noch offen (${z.offen})`;
   lage(z);
   $('#tab-offen').textContent = z.offen || '';
   for (const host of [$('#detail'), $('#player'), $('#hoeren')]) {
@@ -335,6 +391,7 @@ function zeitZeichnen() {
   $('#zeit-bis').innerHTML = '<span class="klein">bis</span>' + [1, 2, 3, 4, 5].map((b) =>
     `<button type="button" class="chip" data-bis="${b}" aria-label="Noten bis ${b}"
       aria-pressed="${b === S.bis}">${b}</button>`).join('');
+  if (nun) $('#zeit-tage').insertAdjacentHTML('beforeend', '<button type="button" class="chip jetzt" data-jetzt>Jetzt</button>');
   const L = leiste(S.data, S.tag, mine, S.bis);
   const feld = $('#zeit-feld');
   feld.textContent = '';
@@ -677,13 +734,15 @@ document.addEventListener('click', (e) => {
       b.setAttribute('aria-pressed', String(mine.fav.has(id)));
       b.textContent = mine.fav.has(id) ? '♥' : '♡';
     }
-    if (S.sicht === 'liste' && S.filter === 'fav') zeichnen(); else actNeu(id);
+    actNeu(id);    // auch unter dem Filter ♥ bleibt die Karte bis zum naechsten Filterwechsel stehen
     abgleichBald();
     return;
   }
   const si = t.closest('button[data-sicht]');       // body traegt data-sicht auch
   if (si) {
     S.sicht = si.dataset.sicht;
+    store.set('sicht', S.sicht);
+    if (si.closest('dialog')) si.closest('dialog').close();
     if (S.sicht !== 'liste') playerZu();
     if (S.sicht !== 'karte') { $('#ort').hidden = true; offenerOrt = null; }
     zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
@@ -707,8 +766,21 @@ document.addEventListener('click', (e) => {
   if (mehr) { detail(mehr.dataset.mehr); return; }
   const sp = t.closest('[data-spiel]');
   if (sp) { spielen(+sp.dataset.spiel); return; }
-  const f = t.closest('[data-filter]');
-  if (f) { S.filter = f.dataset.filter; zeichnen(); scrollTo({ top: 0, behavior: 'instant' }); return; }
+  // ---- Filter ----
+  const fb = t.closest('[data-fbox]');
+  if (fb) { S.box = S.box === fb.dataset.fbox ? null : fb.dataset.fbox; filterZeichnen(); return; }
+  const fw = t.closest('[data-fwert]');
+  if (fw) {
+    const liste = S.f[fw.dataset.fliste], w = +fw.dataset.fwert;
+    if (liste.includes(w)) liste.splice(liste.indexOf(w), 1); else liste.push(w);
+    filterGeaendert(); return;
+  }
+  const fn = t.closest('[data-fnicht]');
+  if (fn) { S.f[fn.dataset.fnicht + 'Nicht'] = !S.f[fn.dataset.fnicht + 'Nicht']; filterGeaendert(); return; }
+  const ft = t.closest('[data-ftri]');
+  if (ft) { const k = ft.dataset.ftri; S.f[k] = S.f[k] === 0 ? 1 : (S.f[k] === 1 ? -1 : 0); filterGeaendert(); return; }
+  if (t.closest('[data-freset]')) { S.f = leererFilter(); S.box = null; filterGeaendert(); return; }
+  if (t.closest('[data-jetzt]')) { zuJetzt(); return; }
   const an = t.closest('[data-ansicht]');
   if (an) { ansichtSetzen(an.dataset.ansicht); return; }
   const ord = t.closest('[data-ordnung]');
@@ -720,6 +792,26 @@ document.addEventListener('click', (e) => {
 });
 
 $('#karte-regler').addEventListener('input', (e) => { S.min = +e.target.value; karteZeichnen(); });
+
+/* Suche: das Feld klappt erst auf Tipp auf - es gehoert zur Liste. */
+$('#btn-suche').addEventListener('click', () => {
+  const an = !document.body.classList.contains('suche');
+  document.body.classList.toggle('suche', an);
+  $('#btn-suche').setAttribute('aria-pressed', String(an));
+  if (an) {
+    if (S.sicht !== 'liste') { S.sicht = 'liste'; store.set('sicht', 'liste'); playerZu(); zeichnen(); }
+    $('#q').focus({ preventScroll: true });       // im Tipp selbst, sonst oeffnet iOS die Tastatur nicht
+  } else if (S.q) { $('#q').value = ''; S.q = ''; zeichnen(); }
+});
+/* Karte: ein Tipp oeffnet sie, der naechste fuehrt zurueck, wo man war. */
+let vorKarte = 'liste';
+$('#btn-karte').addEventListener('click', () => {
+  if (S.sicht === 'karte') S.sicht = vorKarte; else { vorKarte = S.sicht; S.sicht = 'karte'; }
+  playerZu();
+  if (S.sicht !== 'karte') { $('#ort').hidden = true; offenerOrt = null; }
+  zeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+});
+$('#start-wahl').addEventListener('change', (e) => store.set('start', e.target.value));
 
 let qZeit = null;
 $('#q').addEventListener('input', () => {
@@ -759,6 +851,7 @@ $('#btn-menu').addEventListener('click', () => {
   $('#team-jetzt').hidden = $('#team-raus').hidden = !c;
   $('#bilanz').textContent = `${Object.keys(mine.rate).length} bewertet · ${mine.fav.size} Favoriten · ${Object.keys(mine.note).length} Notizen`;
   ansichtSetzen();
+  $('#start-wahl').value = store.get('start', 'zuletzt');
   $('#menu').showModal();
 });
 $('#team-jetzt').addEventListener('click', () => { $('#menu').close(); abgleich(true); });

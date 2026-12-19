@@ -1,6 +1,6 @@
 /* Prueft die Rechnung der App 2027 ohne Browser.  node tests27/test_kern.mjs */
 import fs from 'node:fs';
-import { eimer, notenText, stufe, ortsKuerzel, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
+import { eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, beideWollen, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
          hinweisVorjahr } from '../web/2027/js/kern.js';
 
 let fails = 0;
@@ -26,8 +26,23 @@ ok('Spotify: Link ohne Kennung und fremde Adresse ergeben keinen Player',
 ok('Liste alphabetisch, Umlaut bei A, Großschreibung egal',
    sichtbar(data, {}, mine).map((a) => a.n).join(',') === 'alpha,Ärger,Zebra',
    sichtbar(data, {}, mine).map((a) => a.n).join(','));
-ok('Filter "offen" lässt Bewertete weg', sichtbar(data, { filter: 'offen' }, mine).map((a) => a.id).join() === '3,2');
-ok('Filter "fav"', sichtbar(data, { filter: 'fav' }, mine).map((a) => a.id).join() === '3');
+const F = (x) => ({ ...leererFilter(), ...x });
+const ids = (f, andere) => sichtbar(data, { f }, mine, andere).map((a) => a.id).join();
+ok('Leerer Filter zeigt alles und gilt als aus', ids(leererFilter()) === '3,2,1' && !filterAktiv(leererFilter()));
+ok('Filter Note: unbewertet (0) lässt Bewertete weg', ids(F({ noten: [0] })) === '3,2');
+ok('Filter Note 1 fasst die 1,5 mit; umgekehrt bleibt der Rest',
+   ids(F({ noten: [1] })) === '1' && ids(F({ noten: [1], notenNicht: true })) === '3,2');
+ok('Filter Genre, mehrere, und „ohne Angabe“ (-1)',
+   ids(F({ genres: [0] })) === '3,1' && ids(F({ genres: [1, 2] })) === '3,2'
+   && sichtbar({ genres: [], acts: [{ id: 9, n: 'x', g: [] }] }, { f: F({ genres: [-1] }) }, mine).length === 1);
+ok('Genre umgekehrt: alles außer Indie', ids(F({ genres: [0], genresNicht: true })) === '2');
+ok('♥: nur, ohne, aus', ids(F({ fav: 1 })) === '3' && ids(F({ fav: -1 })) === '2,1' && ids(F({ fav: 0 })) === '3,2,1');
+const team = [{ name: 'L', rate: { 1: 2.5, 2: 1 }, fav: [3] }];
+ok('Beide wollen: beide Note 1–2 (2,5 zählt zur 2) oder beide Favorit',
+   beideWollen(1, mine, team) && beideWollen(3, mine, team) && !beideWollen(2, mine, team) && !beideWollen(1, mine, []));
+ok('Filter Beide: nur und ohne', ids(F({ beide: 1 }), team) === '3,1' && ids(F({ beide: -1 }), team) === '2');
+ok('Filter greifen zusammen', ids(F({ noten: [1], fav: -1 })) === '1' && ids(F({ noten: [1], fav: 1 })) === '');
+ok('Aktiv, sobald einer gesetzt ist', filterAktiv(F({ fav: -1 })) && filterAktiv(F({ genres: [2] })));
 ok('Suche findet Genre, Land und Namen ohne Akzent',
    sichtbar(data, { q: 'hip-hop' }, mine).length === 1 && sichtbar(data, { q: 'gb' }, mine)[0].id === 3
    && sichtbar(data, { q: 'arger' }, mine)[0].id === 2);

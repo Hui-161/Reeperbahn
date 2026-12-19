@@ -33,12 +33,17 @@ def neu(b, breite=390, **kw):
     return ctx, pg
 
 def start(pg):
-    pg.goto(APP, wait_until="load"); pg.wait_for_selector("#hoeren h2, #hoeren .leer b", timeout=20000)
+    pg.goto(APP, wait_until="load"); pg.wait_for_selector("body[data-sicht]", timeout=20000)
+
+def zur_liste(pg):
+    """Die App öffnet mit dem, was zuletzt offen war - also fragen statt annehmen."""
+    pg.wait_for_selector("body[data-sicht]", timeout=20000)
+    if pg.get_attribute("body", "data-sicht") != "liste": pg.click('.tabs [data-sicht="liste"]')
+    pg.wait_for_selector("#liste .act, #liste .leer", timeout=20000)
 
 def offen(pg):
-    """Die Liste aller Acts. Der Start ist das Durchhören - hierher fuehrt ein Tipp auf den Reiter."""
-    start(pg)
-    pg.click('.tabs [data-sicht="liste"]'); pg.wait_for_selector(".act", timeout=20000)
+    """Die Liste aller Acts."""
+    start(pg); zur_liste(pg)
 
 with sync_playwright() as p:
     launch = {"args": ["--no-sandbox"]}
@@ -52,7 +57,8 @@ with sync_playwright() as p:
     check("Die App öffnet mit dem ersten unbewerteten Act, ohne Liste davor",
           h() == A["n"] and pg.locator("#liste").is_hidden() and pg.locator("#q").is_hidden())
     check("Ohne Spielzeiten gibt es keine Reiter „Zeitleiste“ und „Karte“",
-          pg.locator("#tab-zeit").is_hidden() and pg.locator("#tab-karte").is_hidden())
+          pg.locator("#tab-zeit").is_hidden() and pg.locator("#btn-karte").is_hidden()
+          and pg.inner_text("#tab-liste-name") == "Alle Acts")
     check("Der Reiter zählt die Offenen", pg.inner_text("#tab-offen") == str(N) and pg.inner_text("#tab-alle") == str(N))
     check("Vor dem ersten Anspielen geht nichts zu Spotify", pg.locator("#hoeren iframe").count() == 0
           and pg.locator("[data-hoerspiel]").is_visible())
@@ -164,27 +170,60 @@ with sync_playwright() as p:
     karte = pg.locator(f'.act[data-id="{A["id"]}"]')
     check("Die Karte trägt die Note als Zahl und die Farbe des Eimers",
           karte.locator(".note").inner_text() == "1,5" and "hat-1" in karte.get_attribute("class"))
-    check("Der Zähler „Noch offen“ und die Lage ziehen mit", f"({N - 1})" in pg.inner_text('[data-filter="offen"]')
+    check("Der Zähler am Reiter und die Lage ziehen mit", pg.inner_text("#tab-offen") == str(N - 1)
           and "1 bewertet" in pg.inner_text("#lage"), pg.inner_text("#lage"))
-    pg.click('[data-filter="offen"]'); pg.wait_for_timeout(200)
-    check("„Noch offen“ zeigt nur Unbewertete", pg.locator(".act").count() == N - 1
+    # --- Filter: nur die wichtigen, und jeder lässt sich umkehren ---
+    n_liste = lambda: pg.locator("#liste .act").count()
+    check("Ohne Team gibt es Note, Genre und ♥, aber kein „Beide“ und kein Zurücksetzen",
+          pg.locator('[data-fbox="noten"]').count() == 1 and pg.locator('[data-fbox="genres"]').count() == 1
+          and pg.locator('[data-ftri="fav"]').count() == 1 and pg.locator('[data-ftri="beide"]').count() == 0
+          and pg.locator("[data-freset]").count() == 0)
+    pg.click('[data-fbox="noten"]'); pg.click('[data-fliste="noten"][data-fwert="1"]'); pg.wait_for_timeout(200)
+    check("Filter Note 1: nur der mit 1,5 bewertete Act (zählt zur 1)",
+          n_liste() == 1 and pg.locator(f'.act[data-id="{A["id"]}"]').count() == 1)
+    pg.click('[data-fnicht="noten"]'); pg.wait_for_timeout(200)
+    check("Umgekehrt: alles außer Note 1", n_liste() == N - 1 and pg.locator(f'.act[data-id="{A["id"]}"]').count() == 0
+          and "außer" in pg.inner_text('[data-fbox="noten"]'), pg.inner_text('[data-fbox="noten"]'))
+    pg.reload(wait_until="load"); zur_liste(pg)
+    check("Der Filter übersteht das Neuladen", n_liste() == N - 1 and pg.locator("[data-freset]").count() == 1)
+    pg.click("[data-freset]"); pg.wait_for_timeout(200)
+    check("↺ setzt alles zurück", n_liste() == N and pg.locator("[data-freset]").count() == 0)
+    g0 = lineup["acts"][0]["g"][0] if lineup["acts"][0]["g"] else None
+    if g0 is not None:
+        mit_g = sum(1 for a_ in lineup["acts"] if g0 in a_["g"])
+        pg.click('[data-fbox="genres"]'); pg.click(f'[data-fliste="genres"][data-fwert="{g0}"]'); pg.wait_for_timeout(200)
+        nur_g = n_liste()
+        pg.click('[data-fnicht="genres"]'); pg.wait_for_timeout(200)
+        check("Filter Genre, und umgekehrt: zusammen sind es alle Acts",
+              nur_g == mit_g and n_liste() == N - mit_g, f"{nur_g} + {n_liste()} von {N}")
+        pg.click("[data-freset]"); pg.wait_for_timeout(200)
+    pg.click('[data-fbox="noten"]'); pg.click('[data-fliste="noten"][data-fwert="0"]'); pg.wait_for_timeout(200)
+    check("Filter „unbewertet“ zeigt nur Unbewertete", pg.locator(".act").count() == N - 1
           and pg.locator(f'.act[data-id="{A["id"]}"]').count() == 0)
     y = pg.evaluate("() => scrollY")
     pg.locator(f'.act[data-id="{B["id"]}"] .act-text').click(); pg.wait_for_selector("#detail[open]")
     pg.click('#detail [data-r="3"]'); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     check("Ein eben bewerteter Act bleibt bis zum Filterwechsel stehen, die Liste springt nicht",
           pg.locator(f'.act[data-id="{B["id"]}"]').count() == 1 and pg.evaluate("() => scrollY") == y)
-    pg.click('[data-filter="alle"]'); pg.click('[data-filter="offen"]'); pg.wait_for_timeout(200)
+    pg.click('[data-fliste="noten"][data-fwert="0"]'); pg.click('[data-fliste="noten"][data-fwert="0"]'); pg.wait_for_timeout(200)
     check("Nach dem Filterwechsel ist er weg", pg.locator(f'.act[data-id="{B["id"]}"]').count() == 0)
-    pg.click('[data-filter="alle"]')
+    pg.click("[data-freset]")
     pg.click(f'.act[data-id="{A["id"]}"] [data-fav]'); pg.wait_for_timeout(150)
-    pg.click('[data-filter="fav"]'); pg.wait_for_timeout(200)
-    check("Favorit setzen und danach filtern", pg.locator(".act").count() == 1
-          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.fav'))") == [A["id"]])
-    pg.click('[data-filter="alle"]')
+    pg.click('[data-ftri="fav"]'); pg.wait_for_timeout(200)
+    check("♥ einmal getippt: nur Favoriten", pg.locator(".act").count() == 1
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.fav'))") == [A["id"]]
+          and "nur" in pg.inner_text('[data-ftri="fav"]'))
+    pg.click('[data-ftri="fav"]'); pg.wait_for_timeout(200)
+    check("Noch einmal: ohne Favoriten", pg.locator(".act").count() == N - 1 and "ohne" in pg.inner_text('[data-ftri="fav"]'))
+    pg.click('[data-ftri="fav"]'); pg.wait_for_timeout(200)
+    check("Und der dritte Tipp schaltet aus", pg.locator(".act").count() == N)
+    check("Das Suchfeld klappt erst auf Tipp auf", pg.locator("#q").is_hidden())
+    pg.click("#btn-suche"); pg.wait_for_selector("#q", state="visible")
+    check("Der Tipp auf die Lupe setzt den Fokus ins Feld", pg.evaluate("() => document.activeElement.id") == "q")
     pg.fill("#q", A["n"][:5]); pg.wait_for_timeout(400)
     check("Die Suche engt die Liste ein", 1 <= pg.locator(".act").count() < N)
-    pg.fill("#q", ""); pg.wait_for_timeout(300)
+    pg.click("#btn-suche"); pg.wait_for_timeout(300)
+    check("Lupe zu: Feld weg, Liste wieder vollständig", pg.locator("#q").is_hidden() and pg.locator(".act").count() == N)
 
     # --- Anspielen: der Player liegt unter der Liste, bewerten geht daneben ---
     mit_sp = next(a for a in acts if "/artist/" in (a.get("sp") or "") and a["id"] not in (A["id"], B["id"]))
@@ -271,6 +310,10 @@ with sync_playwright() as p:
     pg.goto(BASE + "/", wait_until="load")
     pg.evaluate("(n) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n)); }", noten)
     pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("#hoeren h2")
+    check("Mit Uhrzeiten: drei Reiter (Durchhören, Programm, Zeitleiste), die Karte als Symbol oben",
+          pg.locator("#tab-hoeren").is_visible() and pg.inner_text("#tab-liste-name") == "Programm"
+          and pg.locator("#tab-zeit").is_visible() and pg.locator("#btn-karte").is_visible()
+          and pg.locator(".tabs button:visible").count() == 3)
     check("Die Probe sagt, dass sie eine ist", "Probe mit dem Programm 2026" in pg.inner_text("#hinweis"))
     check("Sie beginnt mit den Noten 2026 in einem eigenen Speicher - rbf27 bleibt leer",
           pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27probe.rate'))") == noten
@@ -371,7 +414,7 @@ with sync_playwright() as p:
         lauf = [s_ for s_ in am_tag if s_["v"] == v and fm(s_["t"]) <= minute < (fm(s_["e"]) if s_["e"] else fm(s_["t"]) + 30)]
         noten_ = [jetzt_noten[str(alt["acts"][s_["a"]]["id"])] for s_ in lauf if str(alt["acts"][s_["a"]]["id"]) in jetzt_noten]
         return "leer" if not lauf else (f"r{int(min(noten_))}" if noten_ else "offen")
-    pg.click("#tab-karte"); pg.wait_for_selector("#karte-tage .chip")
+    pg.click("#btn-karte"); pg.wait_for_selector("#karte-tage .chip")
     pg.click(f'#karte-tage [data-tag="{TAG}"]'); pg.wait_for_selector(".leaflet-container .ort", timeout=20000)
     mit_ort = [i for i, v in enumerate(alt["venues"]) if v["lat"]]
     # Was gezeichnet ist: einzelne Punkte (data-ort) und Bündel naher Spielorte (data-orte).
@@ -427,10 +470,50 @@ with sync_playwright() as p:
           f'{zp.get_attribute("class")} gegen {zustand(ziel["v"])}')
     check("Die Karte füllt den Bildschirm ohne seitliches Scrollen",
           pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#karte-feld').getBoundingClientRect().height > 250"))
+    pg.click("#btn-karte"); pg.wait_for_timeout(300)
+    check("Ein zweiter Tipp auf das Kartensymbol führt zurück, wo man war",
+          pg.get_attribute("body", "data-sicht") == "zeit")
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]")
+    pg.select_option("#start-wahl", "liste"); pg.keyboard.press("Escape")
+    pg.reload(wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    check("Die Startansicht ist einstellbar: „Programm“ öffnet die Programmliste",
+          pg.get_attribute("body", "data-sicht") == "liste" and pg.locator("#liste .stunde").count() > 0)
+    pg.click("#btn-menu"); pg.wait_for_selector("#menu[open]")
+    pg.select_option("#start-wahl", "zuletzt"); pg.click('#menu [data-sicht="hoeren"]'); pg.wait_for_timeout(300)
+    check("Das Durchhören ist auch aus dem Menü erreichbar, das Menü geht dabei zu",
+          pg.get_attribute("body", "data-sicht") == "hoeren" and not pg.evaluate("() => document.querySelector('#menu').open"))
+    pg.click("#tab-zeit"); pg.reload(wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    check("„Zuletzt offen“: nach dem Neuladen steht wieder die Zeitleiste da",
+          pg.get_attribute("body", "data-sicht") == "zeit")
     check("Die Probe schreibt nichts ins Team und nichts nach rbf27 oder rbf26",
           not pg.puts and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None
           and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf26.rate'))") == noten)
     check("Keine JS-Fehler, keine CSP-Verletzung in der Zeitleiste", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
+    ctx.close()
+
+    # --- Während des Festivals: zwei Reiter, und „Jetzt“ springt zur laufenden Stunde ---
+    import datetime as _dt
+    ctx, pg = neu(b, service_workers="block")
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("(n) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n)); }", noten)
+    j_, m_, t_ = (int(x) for x in TAG.split("-"))
+    pg.clock.set_fixed_time(_dt.datetime(j_, m_, t_, 21, 10))
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("body[data-sicht]")
+    check("Läuft das Festival, gibt es unten Programm und Zeitleiste; das Durchhören steht im Menü",
+          pg.locator("#tab-hoeren").is_hidden() and pg.locator(".tabs button:visible").count() == 2
+          and pg.get_attribute("body", "data-sicht") == "liste", pg.get_attribute("body", "data-sicht"))
+    pg.click("#ordnung [data-jetzt]"); pg.wait_for_timeout(300)
+    oben = pg.evaluate("""() => { const k = document.querySelector('.top').getBoundingClientRect().bottom;
+      // Die Überschriften kleben: alle früheren liegen an derselben Stelle, zu sehen ist die letzte davon.
+      const h = [...document.querySelectorAll('#liste .stunde')].filter((e) => Math.abs(e.getBoundingClientRect().top - k) < 3).pop();
+      return h ? h.textContent.trim() : null; }""")
+    check("„Jetzt“ in der Programmliste springt zur Stunde 21 des laufenden Tages",
+          oben is not None and oben.endswith("21 Uhr") and pg.get_attribute(f'#ordnung [data-ltag="{TAG}"]', "aria-pressed") == "true", str(oben))
+    pg.click("#tab-zeit"); pg.wait_for_selector(".zeit-act"); pg.click("#zeit-tage [data-jetzt]"); pg.wait_for_timeout(300)
+    strich = pg.evaluate("() => { const s = document.querySelector('.zeit-jetzt'); return s ? Math.round(s.getBoundingClientRect().top) : null; }")
+    check("„Jetzt“ in der Zeitleiste bringt den Jetzt-Strich ins Bild",
+          strich is not None and 100 < strich < 600, str(strich))
+    check("Keine JS-Fehler im Festivalbetrieb", not pg.fehler, str(pg.fehler[:2]))
     ctx.close()
 
     # --- Team: aus 2026 übernommen, eigenes Dokument je Jahr, fremde Noten verdeckt ---
@@ -466,8 +549,16 @@ with sync_playwright() as p:
     g1.keyboard.press("Escape"); g1.wait_for_timeout(200)
     check("Und an der Karte umrandet neben der eigenen", k1.locator(".note.fremd.note-4").count() == 1
           and k1.locator(".note-2:not(.fremd)").count() == 1)
-    g1.reload(wait_until="load"); g1.wait_for_selector("#hoeren h2")
-    g1.click('.tabs [data-sicht="liste"]'); g1.wait_for_selector(".act")
+    g1.reload(wait_until="load"); zur_liste(g1)
+    check("Im Team gibt es den Filter „Beide“", g1.locator('[data-ftri="beide"]').count() == 1)
+    g1.click('[data-ftri="beide"]'); g1.wait_for_timeout(200)
+    # Gerät eins hat A mit 2 bewertet, Gerät zwei mit 4: also wollen es nicht beide.
+    check("„Beide“ ist leer, wenn nur einer will; umgekehrt stehen alle da",
+          g1.locator("#liste .act").count() == 0)
+    g1.click('[data-ftri="beide"]'); g1.wait_for_timeout(200)
+    alle_g1 = g1.locator("#liste .act").count() == N
+    g1.click('[data-ftri="beide"]'); g1.wait_for_timeout(200)
+    check("„ohne Beide“ zeigt alle, der dritte Tipp schaltet aus", alle_g1 and g1.locator("#liste .act").count() == N)
     check("Nach einem Neustart ist die Team-Note ohne Netzabruf wieder da",
           g1.locator(f'.act[data-id="{A["id"]}"] .note.fremd.note-4').count() == 1)
     check("Notizen gehen nicht ins Team", "note" not in json.dumps(g1.evaluate(
