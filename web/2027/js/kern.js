@@ -204,3 +204,33 @@ export function ohneUrteil(data, mine) {
   }
   return [...out.values()];
 }
+
+/* Vielversprechende zuerst: aus den eigenen Noten wird je Genre ein Schnitt,
+   und die offenen Acts stehen nach dem Schnitt ihrer Genres. Gerechnet wird
+   nur auf dem Geraet. Erst ab AB_NOTEN Noten - darunter waere es Kaffeesatz -,
+   und ein Genre zaehlt erst mit drei Noten. Gibt null zurueck, solange es zu
+   wenig Noten gibt; dann bleibt es beim Alphabet. */
+export const AB_NOTEN = 20;
+export function vielversprechend(data, mine, acts) {
+  const jeGenre = new Map();
+  let summe = 0, anzahl = 0;
+  for (const a of data.acts) {
+    const r = +mine.rate[a.id];
+    if (!r) continue;
+    summe += r; anzahl += 1;
+    for (const g of a.g || []) {
+      const e = jeGenre.get(g) || { s: 0, n: 0 };
+      e.s += r; e.n += 1; jeGenre.set(g, e);
+    }
+  }
+  if (anzahl < AB_NOTEN) return null;
+  const gesamt = summe / anzahl;
+  const wert = (a) => {
+    const bekannt = (a.g || []).map((g) => [g, jeGenre.get(g)]).filter(([, e]) => e && e.n >= 3);
+    if (!bekannt.length) return { w: gesamt, grund: '' };
+    const w = bekannt.reduce((x, [, e]) => x + e.s / e.n, 0) / bekannt.length;
+    const [g, e] = bekannt.sort((x, y) => x[1].s / x[1].n - y[1].s / y[1].n)[0];
+    return { w, grund: `${data.genres[g]}: bei dir Ø ${notenText(Math.round(e.s / e.n * 10) / 10)}` };
+  };
+  return acts.map((a) => ({ a, ...wert(a) })).sort((x, y) => (x.w - y.w) || falten(x.a.n).localeCompare(falten(y.a.n)));
+}

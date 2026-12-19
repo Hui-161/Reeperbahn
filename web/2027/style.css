@@ -525,3 +525,10 @@ button.link { padding: 0; border: 0; background: none; color: var(--akzent); fon
 .zeit-act.anderswo { background: #b8d4f5; color: #12111a; }
 .zeit-act.anderswo .zeit-ort, .zeit-act.anderswo .zeit-ort b { color: #2b3a52; }
 .rueck-name { text-transform: none !important; letter-spacing: 0 !important; font-size: .95rem !important; color: var(--tinte) !important; display: flex; gap: .5rem; align-items: baseline; }
+
+/* ---------- Durchhören: Genre, Reihenfolge, Zurueckgestellte ---------- */
+.hoer-wahl { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.hoer-wahl select { min-height: 34px; padding: 0 .5rem; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 999px; font: inherit; font-size: .82rem; color: inherit; max-width: 46%; }
+.hoer-wahl .chip { min-height: 34px; font-size: .8rem; }
+.hoer-grund { margin: .15rem 0 0; font-size: .82rem; font-weight: 600; color: var(--akzent); }
+body[data-sicht="hoeren"] .hoer-wahl { display: flex; }

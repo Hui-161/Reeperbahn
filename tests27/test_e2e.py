@@ -82,6 +82,13 @@ with sync_playwright() as p:
     pg.click("[data-spaeter]"); pg.wait_for_timeout(200)
     check("„Später“ stellt zurück, ohne zu bewerten", h() == B["n"]
           and pg.evaluate("() => localStorage.getItem('rbf27.rate')") == "{}")
+    check("Der Zurückgestellte ist gemerkt und steht als eigene Liste da",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.spaeter'))") == [A["id"]]
+          and "Zurückgestellt (1)" in pg.inner_text("[data-hoerzurueck]"))
+    pg.click("[data-hoerzurueck]"); pg.wait_for_timeout(200)
+    in_liste = h() == A["n"]
+    pg.click("[data-hoerzurueck]"); pg.wait_for_timeout(200)
+    check("Ein Tipp darauf zeigt die Zurückgestellten, der nächste führt zurück", in_liste and h() == B["n"])
     # Wischen: links weiter, rechts zurück - und es bewertet nie.
     WISCH = """(dx) => { const h = document.querySelector('#hoeren'), r = h.getBoundingClientRect();
       const t = (x, y) => new Touch({ identifier: 1, target: h, clientX: x, clientY: y });
@@ -96,6 +103,8 @@ with sync_playwright() as p:
     check("Wisch nach rechts: zurück zum vorigen", h() == B["n"])
     pg.evaluate(WISCH, 30); pg.wait_for_timeout(200)
     check("Ein kurzer Wisch tut nichts", h() == B["n"])
+    check("Wischen stellt nicht zurück - gemerkt bleibt nur, was „Später“ bekam",
+          pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27.spaeter'))") == [A["id"]])
     pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(150)
     weiter_per_taste = h() == acts[2]["n"]
     pg.keyboard.press("ArrowLeft"); pg.wait_for_timeout(150)
@@ -492,6 +501,33 @@ with sync_playwright() as p:
           not pg.puts and pg.evaluate("() => localStorage.getItem('rbf27.rate')") is None
           and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf26.rate'))") == noten)
     check("Keine JS-Fehler, keine CSP-Verletzung in der Zeitleiste", not pg.fehler and not pg.f404, str((pg.fehler + pg.f404)[:3]))
+    ctx.close()
+
+    # --- Durchhören nach Genre und „Vielversprechende zuerst“ (Probe, mit vielen Noten) ---
+    je_g = {}
+    for a_ in alt["acts"]:
+        for g_ in a_["g"]: je_g.setdefault(g_, []).append(a_)
+    gA, gB = sorted(je_g, key=lambda g_: -len(je_g[g_]))[:2]
+    nurA = [a_ for a_ in je_g[gA] if gB not in a_["g"]]; nurB = [a_ for a_ in je_g[gB] if gA not in a_["g"]]
+    nv = {str(a_["id"]): 1 for a_ in nurA[:15]} | {str(a_["id"]): 5 for a_ in nurB[:15]}
+    ctx, pg = neu(b, service_workers="block")
+    pg.goto(BASE + "/", wait_until="load")
+    pg.evaluate("(n) => { localStorage.clear(); localStorage.setItem('rbf26.rate', JSON.stringify(n)); }", nv)
+    pg.goto(APP + "?probe=2026", wait_until="load"); pg.wait_for_selector("#hoeren h2")
+    name_g = lambda: next(a_ for a_ in alt["acts"] if a_["n"] == pg.inner_text("#hoeren h2").strip())
+    # Auch Nebengenres der gut bewerteten Acts haben den Schnitt 1 - welches davon vorn steht, ist gleich gut.
+    check("Vielversprechende zuerst: dran ist ein Act mit einem Genre, das bei dir Ø 1 hat, nicht das schlecht bewertete",
+          gB not in name_g()["g"] and re.fullmatch(r".+: bei dir Ø 1", pg.inner_text("#hoeren .hoer-grund")) is not None, pg.inner_text("#hoeren .hoer-kopf")[:90].replace("\n", " | "))
+    pg.click("[data-hoerordnung]"); pg.wait_for_timeout(200)
+    erster_offen = sorted((a_ for a_ in alt["acts"] if str(a_["id"]) not in nv), key=lambda a_: a_["n"].casefold())[0]
+    check("Abschaltbar: ein Tipp stellt auf A–Z",
+          "A–Z" in pg.inner_text("[data-hoerordnung]") and pg.locator("#hoeren .hoer-grund").count() == 0
+          and pg.evaluate("() => JSON.parse(localStorage.getItem('rbf27probe.hoerordnung'))") == "name", pg.inner_text("#hoeren h2"))
+    pg.select_option("#hoer-genre", str(gB)); pg.wait_for_timeout(200)
+    check("Durchhören nach Genre: dran ist nur noch, wer dieses Genre hat", gB in name_g()["g"])
+    pg.click('#hoeren [data-r="2"]'); pg.wait_for_timeout(250)
+    check("Auch der nächste gehört zum gewählten Genre", gB in name_g()["g"])
+    check("Keine JS-Fehler im Durchhören nach Genre", not pg.fehler, str(pg.fehler[:2]))
     ctx.close()
 
     # --- Team einrichten ---

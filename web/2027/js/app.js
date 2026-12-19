@@ -1,6 +1,6 @@
 /* Reeperbahn 2027 - Oberflaeche. Gerechnet wird in kern.js, gespeichert in
    speicher.js, abgeglichen in team.js. Kein Build-Schritt. */
-import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, ETIKETTEN, kurzwort, ohneUrteil, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
+import { NOTEN, eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, ETIKETTEN, kurzwort, ohneUrteil, vielversprechend, AB_NOTEN, esc, spotifyEmbed, sichtbar, zaehlen, teamZuAct,
          meinDokument, hinweisVorjahr } from './kern.js';
 import { store, vorjahr, teamUebernehmen, probeFuellen, PROBE } from './speicher.js';
 import { leiste, uhr, jetzt, programm, konflikte, weitere, kollidiertMit, auswahl, spielzeit } from './zeit.js';
@@ -15,6 +15,7 @@ const S = { data: null, f: Object.assign(leererFilter(), store.get('filter', {})
             teamLeiste: false,      // Zeitleiste nach dem Schnitt im Team statt nach der eigenen Note
             min: null,              // Karte: gewaehlte Uhrzeit in Festivalminuten; null = jetzt bzw. 21 Uhr
             spaeter: new Set(),     // "Später" gilt fuer diese Sitzung
+            hoerGenre: null, hoerOrdnung: store.get('hoerordnung', 'viel'), hoerZurueck: false,   // Durchhoeren: Genre, Reihenfolge, Zurueckgestellte
             verlauf: [], zurueck: null,   // Durchhoeren: woher man kam, und der Act, zu dem man zurueckging
             spotifyAn: false,
             ordnung: store.get('ordnung', 'zeit'), ltag: null,   // Programmliste: 'zeit' oder 'name', und ihr Tag
@@ -25,7 +26,8 @@ const mine = { rate: store.get('rate', {}), rateSeen: store.get('rateSeen', {}),
                fest: new Set(store.get('fest', [])),      // Auftritte, die man fuer den Abend festhaelt
                raus: new Set(store.get('raus', [])),      // Auftritte, die man herausgenommen hat
                seenShow: new Set(store.get('seenShow', [])),   // abgehakte Konzerte, je Auftritt
-               tags: store.get('tags', {}) };             // Etiketten je Act
+               tags: store.get('tags', {}),               // Etiketten je Act
+               spaeter: new Set(store.get('spaeter', [])) };   // mit "Später" zurueckgestellt - bleibt ueber das Schliessen hinweg
 let andere = store.get('andere', []);      // letzte bekannte Team-Dokumente, auch ohne Netz
 const alt = vorjahr();
 const aufgedeckt = new Set(store.get('aufgedeckt', []));
@@ -340,12 +342,28 @@ function teamText(a) {
    Der kurze Weg: App auf, anspielen, eine Note tippen, naechster Act. Keine
    Liste, kein Dialog dazwischen. */
 
+/* Die Reihe im Durchhören: nach Genre gefiltert, und entweder die
+   Vielversprechenden zuerst oder nach Alphabet. hoerGrund merkt sich je Act,
+   warum er vorn steht. */
+let hoerGrund = new Map();
+function hoerReihe() {
+  let acts = sichtbar(S.data, {}, mine).filter((a) => S.hoerGenre == null || (a.g || []).includes(S.hoerGenre));
+  hoerGrund = new Map();
+  if (S.hoerOrdnung === 'viel') {
+    const v = vielversprechend(S.data, mine, acts);
+    if (v) { acts = v.map((x) => x.a); for (const x of v) if (x.grund) hoerGrund.set(x.a.id, x.grund); }
+  }
+  return acts;
+}
+/* Wer dran sein kann: unbewertet, in dieser Sitzung nicht ueberwischt - und
+   je nach Modus entweder die Zurueckgestellten oder gerade nicht die. */
+const hoerKandidat = (a) => !mine.rate[a.id] && !S.spaeter.has(a.id) && mine.spaeter.has(a.id) === S.hoerZurueck;
 function naechsterOffener(nach) {
-  const alle = sichtbar(S.data, {}, mine);
+  const alle = hoerReihe();
   const start = alle.findIndex((a) => a.id === nach);      // -1: von vorn
   for (let i = 1; i <= alle.length; i++) {
     const a = alle[(start + i + alle.length) % alle.length];
-    if (!mine.rate[a.id] && !S.spaeter.has(a.id)) return a.id;
+    if (hoerKandidat(a)) return a.id;
   }
   return null;
 }
@@ -355,18 +373,37 @@ function hoerenZeichnen() {
   const z = zaehlen(S.data, mine);
   let a = S.dran != null ? actVon(S.dran) : null;
   // Wer zurueckgewischt hat, will den Act sehen, auch wenn er schon eine Note hat.
-  if (!a || (mine.rate[a.id] && S.zurueck !== a.id) || S.spaeter.has(a.id)) {
+  const passtNicht = (x) => (mine.rate[x.id] && S.zurueck !== x.id) || S.spaeter.has(x.id)
+    || (S.zurueck !== x.id && mine.spaeter.has(x.id) !== S.hoerZurueck)
+    || (S.hoerGenre != null && !(x.g || []).includes(S.hoerGenre));
+  if (!a || passtNicht(a)) {
     let id = naechsterOffener(S.dran);
-    // Nur noch Zurueckgestellte uebrig: dann sind die jetzt dran.
+    // Nur noch Ueberwischte uebrig: dann sind die jetzt dran.
     if (id == null && S.spaeter.size) { S.spaeter.clear(); id = naechsterOffener(S.dran); }
+    // Alle anderen sind durch: dann kommen die Zurueckgestellten von selbst.
+    if (id == null && !S.hoerZurueck && [...mine.spaeter].some((x) => !mine.rate[x])) { S.hoerZurueck = true; id = naechsterOffener(null); }
+    if (id == null && S.hoerZurueck) { S.hoerZurueck = false; id = naechsterOffener(null); }
     a = id != null ? actVon(id) : null;
-  }
+  } else hoerReihe();
+  const nZurueck = [...mine.spaeter].filter((x) => !mine.rate[x] && actVon(x)).length;
+  const zuWenig = S.hoerOrdnung === 'viel' && Object.keys(mine.rate).length < AB_NOTEN;
   const stand = `<div class="hoer-stand"><span>${z.alle - z.offen} von ${z.alle} bewertet</span>
-    <progress max="${z.alle}" value="${z.alle - z.offen}"></progress></div>`;
+    <progress max="${z.alle}" value="${z.alle - z.offen}"></progress></div>
+    <div class="hoer-wahl">
+      <select id="hoer-genre" aria-label="Genre im Durchhören">
+        <option value="">Alle Genres</option>${S.data.genres.map((g, i) =>
+          `<option value="${i}"${S.hoerGenre === i ? ' selected' : ''}>${esc(g)}</option>`).join('')}
+      </select>
+      <button type="button" class="chip" data-hoerordnung aria-pressed="${S.hoerOrdnung === 'viel'}"
+        title="${zuWenig ? `Greift ab ${AB_NOTEN} Noten – bis dahin nach Alphabet` : 'Aus deinen Noten je Genre. Tippen schaltet auf Alphabet.'}">${
+        S.hoerOrdnung === 'viel' ? 'Vielversprechende zuerst' : 'A–Z'}</button>
+      ${nZurueck ? `<button type="button" class="chip" data-hoerzurueck aria-pressed="${S.hoerZurueck}">Zurückgestellt (${nZurueck})</button>` : ''}
+    </div>`;
   if (!a) {
     S.dran = null; delete h.dataset.id;
-    h.innerHTML = `${stand}<p class="leer"><b>Alle ${z.alle} angekündigten Acts sind bewertet.</b>
-      Neue erscheinen hier, sobald das Festival sie ankündigt.</p>
+    h.innerHTML = `${stand}<p class="leer"><b>${S.hoerGenre != null && z.offen
+        ? `In „${esc(S.data.genres[S.hoerGenre])}“ ist nichts mehr offen.` : `Alle ${z.alle} angekündigten Acts sind bewertet.`}</b>
+      ${S.hoerGenre != null && z.offen ? 'Wähle oben ein anderes Genre.' : 'Neue erscheinen hier, sobald das Festival sie ankündigt.'}</p>
       <div class="knoepfe mitte"><button type="button" data-sicht="liste">Alle Acts ansehen</button></div>`;
     return;
   }
@@ -378,6 +415,7 @@ function hoerenZeichnen() {
     <div class="hoer-kopf">
       <div><h2>${esc(a.n)}</h2>
         <p class="klein">${[a.c, ...genres(a)].filter(Boolean).map(esc).join(' · ')}</p>
+        ${hoerGrund.has(a.id) ? `<p class="hoer-grund">${esc(hoerGrund.get(a.id))}</p>` : ''}
         ${hin ? `<p class="act-alt">${esc(hin.text)}</p>` : ''}</div>
       <button type="button" class="rund herz" data-fav="${a.id}" aria-pressed="${mine.fav.has(a.id)}"
         aria-label="Favorit">${mine.fav.has(a.id) ? '♥' : '♡'}</button>
@@ -698,6 +736,14 @@ function ortOeffnen(i, still = false) {
 
 /* Zum naechsten, ohne zu bewerten - und zurueck zum vorigen. Beides auch
    per Wisch und per Pfeiltaste. */
+/* "Später" als Knopf: der Act wird zurueckgestellt und bleibt es, auch wenn man
+   die App schliesst. Wischen dagegen blaettert nur (Entscheidung von Lars). */
+function zurueckstellen() {
+  if (S.dran == null) return;
+  S.verlauf.push(S.dran); S.zurueck = null;
+  mine.spaeter.add(S.dran); store.set('spaeter', [...mine.spaeter]);
+  hoerenZeichnen(); scrollTo({ top: 0, behavior: 'instant' });
+}
 function ueberspringen() {
   if (S.dran == null) return;
   S.verlauf.push(S.dran); S.zurueck = null;
@@ -887,6 +933,7 @@ document.addEventListener('click', (e) => {
     const wert = +r.dataset.r;
     if (+mine.rate[id] === wert) delete mine.rate[id]; else mine.rate[id] = wert;
     S.frisch.add(id);
+    if (mine.rate[id] && mine.spaeter.delete(id)) store.set('spaeter', [...mine.spaeter]);
     store.set('rate', mine.rate);
     actNeu(id); abgleichBald();
     if (r.closest('#hoeren') && mine.rate[id]) weiter(id, wert);
@@ -1007,7 +1054,12 @@ document.addEventListener('click', (e) => {
   const bs = t.closest('[data-bis]');
   if (bs) { S.bis = +bs.dataset.bis; zeitZeichnen(); return; }
   const spaeter = t.closest('[data-spaeter]');
-  if (spaeter) { ueberspringen(); return; }
+  if (spaeter) { zurueckstellen(); return; }
+  if (t.closest('[data-hoerordnung]')) {
+    S.hoerOrdnung = S.hoerOrdnung === 'viel' ? 'name' : 'viel'; store.set('hoerordnung', S.hoerOrdnung);
+    S.dran = null; hoerenZeichnen(); return;
+  }
+  if (t.closest('[data-hoerzurueck]')) { S.hoerZurueck = !S.hoerZurueck; S.dran = null; hoerenZeichnen(); return; }
   const mehr = t.closest('[data-mehr]');
   if (mehr) { detail(mehr.dataset.mehr); return; }
   const sp = t.closest('[data-spiel]');
@@ -1089,6 +1141,12 @@ $('#detail').addEventListener('submit', (e) => {
 });
 // Nach dem Rueckblick stimmen Zahlen und Hinweis nicht mehr - neu zeichnen.
 $('#wahl').addEventListener('close', () => { if (S.data) { const y = scrollY; zeichnen(); scrollTo({ top: y, behavior: 'instant' }); } });
+
+$('#hoeren').addEventListener('change', (e) => {
+  if (e.target.id !== 'hoer-genre') return;
+  S.hoerGenre = e.target.value === '' ? null : +e.target.value;
+  S.dran = null; hoerenZeichnen();
+});
 
 let notizZeit = null;
 $('#detail').addEventListener('input', (e) => {

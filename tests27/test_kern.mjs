@@ -1,6 +1,6 @@
 /* Prueft die Rechnung der App 2027 ohne Browser.  node tests27/test_kern.mjs */
 import fs from 'node:fs';
-import { eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, beideWollen, ETIKETTEN, kurzwort, ohneUrteil, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
+import { eimer, notenText, stufe, ortsKuerzel, leererFilter, filterAktiv, beideWollen, ETIKETTEN, kurzwort, ohneUrteil, vielversprechend, AB_NOTEN, spotifyEmbed, sichtbar, zaehlen, teamZuAct, meinDokument,
          hinweisVorjahr } from '../web/2027/js/kern.js';
 
 let fails = 0;
@@ -93,6 +93,20 @@ const dz = { acts: [{ id: 1, n: 'A' }, { id: 2, n: 'B' }], shows: [{ id: '5', a:
 ok('Rückblick: gesehen ohne Urteil - je Act einmal, Beurteilte fehlen',
    ohneUrteil(dz, { seenShow: new Set(['5', '6', '7']), rateSeen: { 1: 2 } }).map((e) => e.act.id).join() === '2'
    && ohneUrteil(dz, { seenShow: new Set(), rateSeen: {} }).length === 0);
+
+/* Vielversprechende zuerst: 30 Acts, Genre 0 gut bewertet, Genre 1 schlecht. */
+const dv = { genres: ['Gut', 'Mau', 'Neu'], acts: [] };
+const mv = { rate: {}, fav: new Set() };
+for (let i = 0; i < 12; i++) { dv.acts.push({ id: 100 + i, n: 'g' + i, g: [0] }); mv.rate[100 + i] = i % 2 ? 1 : 2; }
+for (let i = 0; i < 12; i++) { dv.acts.push({ id: 200 + i, n: 'm' + i, g: [1] }); mv.rate[200 + i] = 4; }
+const offenV = [{ id: 1, n: 'Zett', g: [0] }, { id: 2, n: 'Anna', g: [1] }, { id: 3, n: 'Mitte', g: [2] }, { id: 4, n: 'Beides', g: [0, 1] }];
+dv.acts.push(...offenV);
+const vv = vielversprechend(dv, mv, offenV);
+ok('Vielversprechend: das gut bewertete Genre zuerst, das schlechte zuletzt, Unbekanntes dazwischen',
+   vv.map((x) => x.a.n).join() === 'Zett,Beides,Mitte,Anna', vv.map((x) => `${x.a.n}:${x.w.toFixed(2)}`).join(' '));
+ok('Der Grund nennt das Genre und den eigenen Schnitt', vv[0].grund === 'Gut: bei dir Ø 1,5' && vv[2].grund === '', vv[0].grund);
+ok(`Unter ${AB_NOTEN} Noten gibt es keine Reihenfolge - dann bleibt es beim Alphabet`,
+   vielversprechend(dv, { rate: Object.fromEntries(Object.entries(mv.rate).slice(0, AB_NOTEN - 1)), fav: new Set() }, offenV) === null);
 
 ok('Stufe: jede der sieben Noten hat ihre eigene', [1, 1.5, 2, 2.5, 3, 4, 5].map(stufe).join() === '1,15,2,25,3,4,5' && stufe(0) === '');
 const orte26 = JSON.parse(fs.readFileSync('web/2026/data/lineup.json', 'utf8')).venues;
